@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Test máy nhắc chữ</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1a1a1a; --muted: #666; --card: #f3f3f3;
+    --line: #ddd; --accent: #0a66ff; --ok: #0a8a3a; --bad: #c62828; --warn: #b26a00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111; --fg: #eee; --muted: #9a9a9a; --card: #1d1d1d; --line: #333;
+            --accent: #4d8dff; --ok: #3fbf6a; --bad: #ff6b6b; --warn: #ffb74d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; padding-bottom: 80px; background: var(--bg); color: var(--fg);
+         font: 16px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 8px; }
+  p { margin: 6px 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+            padding: 14px; margin: 14px 0; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 12px 14px;
+           background: var(--accent); color: #fff; margin: 4px 6px 4px 0; min-height: 44px; }
+  button:disabled { opacity: .4; }
+  button.secondary { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  video { width: 100%; max-height: 60vh; background: #000; border-radius: 8px; display: block; margin-top: 8px; }
+  pre { white-space: pre-wrap; word-break: break-word; font: 13px/1.4 ui-monospace, Menlo, monospace;
+        background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 8px 0 0; }
+  .ok { color: var(--ok); font-weight: 600; }
+  .bad { color: var(--bad); font-weight: 600; }
+  .warn { color: var(--warn); font-weight: 600; }
+  .timer { font-size: 28px; font-variant-numeric: tabular-nums; font-weight: 700; }
+  ol { padding-left: 20px; margin: 6px 0; }
+  #copyBar { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+             background: var(--bg); border-top: 1px solid var(--line); }
+  #copyBar button { width: 100%; margin: 0; }
+</style>
+</head>
+<body>
+
+<h1>Test máy nhắc chữ trên iPhone</h1>
+<p class="muted">Làm lần lượt 4 bài. Xong bấm nút "Sao chép kết quả" ở dưới cùng rồi dán gửi em.</p>
+<pre id="device"></pre>
+
+<section id="s1">
+  <h2>Bài 1 + 2: Quay bằng trình duyệt</h2>
+  <p class="muted">Cầm điện thoại dựng dọc. Bấm "Mở camera", cho phép camera và micro. Bấm "Quay", nói vài câu, app tự dừng sau 30 giây.</p>
+  <button id="btnCam">Mở camera</button>
+  <button id="btnRec" disabled>Quay</button>
+  <button id="btnStop" class="secondary" disabled>Dừng</button>
+  <div class="timer" id="timer">00:00</div>
+  <video id="preview" playsinline muted autoplay></video>
+  <pre id="camInfo">Chưa mở camera.</pre>
+  <h2 style="margin-top:14px">Video vừa quay</h2>
+  <video id="playback" playsinline controls></video>
+  <pre id="recInfo">Chưa quay.</pre>
+  <p>Xem video phía trên: hình có <b>đứng thẳng</b> không?</p>
+  <button class="secondary" data-ans="upright" data-val="Đứng thẳng">Đứng thẳng</button>
+  <button class="secondary" data-ans="upright" data-val="Bị nằm ngang / xoay">Bị xoay</button>
+</section>
+
+<section id="s3">
+  <h2>Bài 3: Lưu vào Photos</h2>
+  <p class="muted">Bấm "Lưu video", chọn "Lưu video" (Save Video) trong bảng chia sẻ. Mở app Ảnh xem video đã vào chưa, và xem lại trong Ảnh có đứng thẳng không.</p>
+  <button id="btnSave" disabled>Lưu video</button>
+  <pre id="saveInfo">Cần quay xong bài 1 trước.</pre>
+  <p>Video có trong app Ảnh không?</p>
+  <button class="secondary" data-ans="photos" data-val="Có, đứng thẳng">Có, đứng thẳng</button>
+  <button class="secondary" data-ans="photos" data-val="Có, nhưng bị xoay">Có, bị xoay</button>
+  <button class="secondary" data-ans="photos" data-val="Không lưu được">Không</button>
+  <p class="muted">Để so chất lượng: mở Camera gốc, quay 30 giây dọc ở chế độ mặc định, xem dung lượng file (vuốt lên trên video trong app Ảnh) rồi điền vào đây.</p>
+  <button class="secondary" id="btnNative">Nhập dung lượng clip Camera gốc</button>
+</section>
+
+<section id="s4">
+  <h2>Bài 4: Cửa sổ chữ nổi (PiP) trên Camera gốc</h2>
+  <ol class="muted">
+    <li>Bấm "Bật khung chữ". Chữ phải chạy trong khung đen bên dưới.</li>
+    <li>Bấm "Thả nổi (PiP)". Một cửa sổ nhỏ nổi lên.</li>
+    <li>Vuốt về màn hình chính, mở app Camera, chuyển sang Video và bấm quay 15 giây.</li>
+    <li>Quay lại đây trả lời câu hỏi.</li>
+  </ol>
+  <button id="btnPipStart">Bật khung chữ</button>
+  <button id="btnPip" disabled>Thả nổi (PiP)</button>
+  <video id="pipVideo" playsinline muted autoplay autopictureinpicture></video>
+  <pre id="pipInfo">Chưa bật.</pre>
+  <p>Khi đang quay bằng Camera gốc, cửa sổ chữ:</p>
+  <button class="secondary" data-ans="pip" data-val="Vẫn hiện và vẫn chạy chữ">Hiện, chữ vẫn chạy</button>
+  <button class="secondary" data-ans="pip" data-val="Hiện nhưng chữ đứng yên">Hiện, chữ đứng yên</button>
+  <button class="secondary" data-ans="pip" data-val="Bị ẩn / biến mất khi quay">Bị ẩn</button>
+  <button class="secondary" data-ans="pip" data-val="Không thả nổi được / màn đen">Không nổi được</button>
+</section>
+
+<section>
+  <h2>Nhật ký lỗi</h2>
+  <pre id="log">(chưa có)</pre>
+</section>
+
+<div id="copyBar"><button id="btnCopy">Sao chép kết quả</button></div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var results = { answers: {} };
+  var logLines = [];
+
+  function log(msg) {
+    var t = new Date().toTimeString().slice(0, 8);
+    logLines.push(t + " " + msg);
+    $("log").textContent = logLines.join("\n");
+  }
+  window.addEventListener("error", function (e) { log("LỖI: " + e.message + " (dòng " + e.lineno + ")"); });
+  window.addEventListener("unhandledrejection", function (e) {
+    log("LỖI promise: " + (e.reason && (e.reason.name + ": " + e.reason.message) || e.reason));
+  });
+
+  // ---- Thông tin máy ----
+  var ua = navigator.userAgent;
+  var iosMatch = ua.match(/OS (\d+)_(\d+)(?:_(\d+))? like Mac OS X/);
+  results.device = {
+    userAgent: ua,
+    iOS: iosMatch ? iosMatch.slice(1).filter(Boolean).join(".") : "không nhận ra",
+    secureContext: window.isSecureContext,
+    standalone: !!(window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches)),
+    screen: screen.width + "x" + screen.height + " @" + window.devicePixelRatio + "x"
+  };
+  $("device").textContent =
+    "iOS: " + results.device.iOS + "\nHTTPS: " + (results.device.secureContext ? "có" : "KHÔNG (camera sẽ không chạy)") +
+    "\nMàn hình: " + results.device.screen;
+  if (!window.isSecureContext) log("Trang không chạy HTTPS. Camera sẽ bị chặn.");
+
+  // ---- Bài 1 + 2: camera và quay ----
+  var stream = null, recorder = null, chunks = [], recStart = 0, timerId = null, autoStopId = null;
+  var recordedBlob = null, recordedMime = "";
+  var MAX_SEC = 30;
+
+  function pickMime() {
+    if (!window.MediaRecorder) return null;
+    var list = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4",
+                "video/webm;codecs=vp9,opus", "video/webm"];
+    var supported = list.filter(function (m) { return MediaRecorder.isTypeSupported(m); });
+    results.mimeSupported = supported;
+    return supported[0] || "";
+  }
+
+  $("btnCam").onclick = async function () {
+    try {
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user", width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+        audio: true
+      });
+      $("preview").srcObject = stream;
+      var vt = stream.getVideoTracks()[0];
+      var s = vt.getSettings();
+      var caps = vt.getCapabilities ? vt.getCapabilities() : {};
+      results.camera = {
+        settings: { width: s.width, height: s.height, frameRate: s.frameRate, facingMode: s.facingMode },
+        maxWidth: caps.width && caps.width.max, maxHeight: caps.height && caps.height.max,
+        maxFps: caps.frameRate && caps.frameRate.max
+      };
+      $("camInfo").textContent =
+        "Đang dùng: " + s.width + "x" + s.height + " @ " + Math.round(s.frameRate || 0) + "fps" +
+        "\nTối đa camera cho phép: " + (results.camera.maxWidth || "?") + "x" + (results.camera.maxHeight || "?") +
+        " @ " + (results.camera.maxFps || "?") + "fps" +
+        "\nĐịnh dạng quay hỗ trợ: " + ((pickMime() !== null) ? (results.mimeSupported.join(", ") || "không có") : "KHÔNG có MediaRecorder");
+      $("btnRec").disabled = !window.MediaRecorder;
+      log("Mở camera OK: " + s.width + "x" + s.height);
+    } catch (e) {
+      $("camInfo").innerHTML = '<span class="bad">Không mở được camera: ' + e.name + ": " + e.message + "</span>";
+      results.camera = { error: e.name + ": " + e.message };
+      log("Camera lỗi: " + e.name + ": " + e.message);
+    }
+  };
+
+  function fmt(sec) { var m = Math.floor(sec / 60), s = Math.floor(sec % 60); return (m < 10 ? "0" : "") + m + ":" + (s < 10 ? "0" : "") + s; }
+
+  $("btnRec").onclick = function () {
+    if (!stream) return;
+    recordedMime = pickMime();
+    chunks = [];
+    try {
+      recorder = recordedMime ? new MediaRecorder(stream, { mimeType: recordedMime }) : new MediaRecorder(stream);
+    } catch (e) { log("Không tạo được MediaRecorder: " + e.message); return; }
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onerror = function (e) { log("Recorder lỗi: " + (e.error && e.error.message)); };
+    recorder.onstop = onRecStop;
+    results.orientationWhenRecording = (screen.orientation && screen.orientation.type) ||
+      (window.innerHeight > window.innerWidth ? "portrait" : "landscape");
+    recorder.start(1000);
+    recStart = performance.now();
+    $("btnRec").disabled = true; $("btnStop").disabled = false;
+    timerId = setInterval(function () { $("timer").textContent = fmt((performance.now() - recStart) / 1000); }, 250);
+    autoStopId = setTimeout(stopRec, MAX_SEC * 1000);
+    log("Bắt đầu quay, định dạng: " + (recorder.mimeType || recordedMime || "mặc định"));
+  };
+
+  function stopRec() {
+    clearTimeout(autoStopId); clearInterval(timerId);
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    $("btnStop").disabled = true;
+  }
+  $("btnStop").onclick = stopRec;
+
+  function onRecStop() {
+    var dur = (performance.now() - recStart) / 1000;
+    var type = (recorder.mimeType || recordedMime || "video/mp4").split(";")[0];
+    recordedBlob = new Blob(chunks, { type: type });
+    var pv = $("playback");
+    pv.src = URL.createObjectURL(recordedBlob);
+    pv.onloadedmetadata = function () {
+      var w = pv.videoWidth, h = pv.videoHeight;
+      var portraitFile = h > w;
+      var mb = recordedBlob.size / 1048576;
+      var mbps = (recordedBlob.size * 8 / dur / 1e6);
+      results.recording = {
+        mime: recorder.mimeType || recordedMime, seconds: +dur.toFixed(1), sizeMB: +mb.toFixed(2),
+        bitrateMbps: +mbps.toFixed(2), fileWidth: w, fileHeight: h,
+        fileIsPortrait: portraitFile
+      };
+      $("recInfo").innerHTML =
+        "Định dạng: " + results.recording.mime + "\nThời lượng: " + dur.toFixed(1) + " giây" +
+        "\nDung lượng: " + mb.toFixed(2) + " MB (≈ " + mbps.toFixed(1) + " Mbps)" +
+        "\nKích thước khung trong file: " + w + "x" + h + "\n" +
+        (portraitFile ? '<span class="ok">File ghi khung dọc.</span>'
+                      : '<span class="warn">File ghi khung ngang. Nếu anh quay dọc thì đây là lỗi xoay.</span>');
+      log("Quay xong: " + w + "x" + h + ", " + mb.toFixed(2) + "MB");
+    };
+    $("btnRec").disabled = false;
+    $("btnSave").disabled = false;
+    $("saveInfo").textContent = "Sẵn sàng lưu.";
+  }
+
+  // ---- Bài 3: lưu ----
+  $("btnSave").onclick = async function () {
+    if (!recordedBlob) return;
+    var ext = recordedBlob.type.indexOf("webm") >= 0 ? "webm" : "mp4";
+    var file = new File([recordedBlob], "test-nhac-chu." + ext, { type: recordedBlob.type });
+    var canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    results.share = { canShareFiles: canShare };
+    if (canShare) {
+      try {
+        await navigator.share({ files: [file] });
+        results.share.result = "share sheet mở và hoàn tất";
+        $("saveInfo").innerHTML = '<span class="ok">Đã mở bảng chia sẻ.</span> Kiểm tra app Ảnh.';
+      } catch (e) {
+        results.share.result = e.name + ": " + e.message;
+        $("saveInfo").textContent = "Bảng chia sẻ: " + e.name + " (" + e.message + ")";
+        log("Share lỗi: " + e.name + ": " + e.message);
+      }
+    } else {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(file); a.download = file.name;
+      document.body.appendChild(a); a.click(); a.remove();
+      results.share.result = "không share được file, đã thử tải xuống";
+      $("saveInfo").innerHTML = '<span class="warn">Máy không cho chia sẻ file, đã thử tải xuống.</span>';
+    }
+  };
+
+  $("btnNative").onclick = function () {
+    var v = prompt("Dung lượng clip 30 giây quay bằng Camera gốc (MB), kèm độ phân giải nếu thấy, ví dụ: 60 MB, 1080p 30fps");
+    if (v) { results.answers.nativeClip = v; $("btnNative").textContent = "Camera gốc: " + v; }
+  };
+
+  // ---- Bài 4: PiP ----
+  var canvas = document.createElement("canvas");
+  canvas.width = 720; canvas.height = 1280;
+  var ctx = canvas.getContext("2d");
+  var script = ("Đây là dòng chữ thử cho máy nhắc chữ. Nếu anh đọc được dòng này đang chạy lên trong cửa sổ nổi " +
+    "khi đang quay bằng Camera gốc thì phương án A chạy được. Chữ sẽ cuộn đều từ dưới lên trên. " +
+    "Dòng tiếp theo chỉ để kéo dài văn bản cho đủ một vòng cuộn. Một hai ba bốn năm sáu bảy tám chín mười. ").repeat(4);
+  var lines = [];
+  function wrap() {
+    ctx.font = "bold 56px -apple-system, system-ui, sans-serif";
+    var words = script.split(" "), cur = "";
+    lines = [];
+    words.forEach(function (w) {
+      var test = cur ? cur + " " + w : w;
+      if (ctx.measureText(test).width > canvas.width - 80) { lines.push(cur); cur = w; } else cur = test;
+    });
+    if (cur) lines.push(cur);
+  }
+  var offset = 700, lastT = 0, frameCount = 0;
+  function draw(t) {
+    var dt = lastT ? (t - lastT) / 1000 : 0; lastT = t;
+    offset += dt * 60; // 60 px/giây
+    var lh = 76, total = lines.length * lh + canvas.height;
+    if (offset > total) offset = 0;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#fff"; ctx.font = "bold 56px -apple-system, system-ui, sans-serif"; ctx.textBaseline = "top";
+    for (var i = 0; i < lines.length; i++) {
+      var y = canvas.height - offset + i * lh;
+      if (y > -lh && y < canvas.height) ctx.fillText(lines[i], 40, y);
+    }
+    ctx.fillStyle = "#ff3b30"; ctx.fillRect(0, 0, canvas.width, 6); // vạch đỏ để thấy khung
+    frameCount++;
+  }
+  // Dùng setInterval làm dự phòng vì requestAnimationFrame dừng khi trang chạy nền.
+  var drawTimer = null;
+
+  $("btnPipStart").onclick = function () {
+    wrap();
+    if (!drawTimer) drawTimer = setInterval(function () { draw(performance.now()); }, 33);
+    draw(performance.now());
+    if (!canvas.captureStream) {
+      $("pipInfo").innerHTML = '<span class="bad">Máy không có canvas.captureStream.</span>';
+      results.pip = { error: "no captureStream" }; return;
+    }
+    var pv = $("pipVideo");
+    pv.srcObject = canvas.captureStream(30);
+    pv.play().catch(function (e) { log("Play PiP video lỗi: " + e.message); });
+    var pipApi = !!(document.pictureInPictureEnabled || pv.webkitSupportsPresentationMode &&
+                    pv.webkitSupportsPresentationMode("picture-in-picture"));
+    results.pip = { pipApiAvailable: pipApi };
+    setTimeout(function () {
+      var shows = pv.videoWidth > 0;
+      results.pip.videoHasFrames = shows;
+      $("pipInfo").innerHTML =
+        (shows ? '<span class="ok">Khung chữ đã có hình.</span>' : '<span class="bad">Khung chữ chưa có hình (có thể màn đen).</span>') +
+        "\nHỗ trợ PiP: " + (pipApi ? "có" : "KHÔNG");
+    }, 1500);
+    $("btnPip").disabled = !pipApi;
+  };
+
+  $("btnPip").onclick = async function () {
+    var pv = $("pipVideo");
+    try {
+      if (pv.requestPictureInPicture) await pv.requestPictureInPicture();
+      else pv.webkitSetPresentationMode("picture-in-picture");
+      results.pip.entered = true;
+      log("Đã vào PiP");
+    } catch (e) {
+      results.pip.entered = false; results.pip.enterError = e.name + ": " + e.message;
+      log("PiP lỗi: " + e.name + ": " + e.message);
+      $("pipInfo").textContent += "\nKhông thả nổi được: " + e.name;
+    }
+  };
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) { results.pip && (results.pip.framesBeforeHide = frameCount); }
+    else if (results.pip && results.pip.framesBeforeHide != null) {
+      results.pip.framesWhileHidden = frameCount - results.pip.framesBeforeHide;
+      log("Khung vẽ khi trang chạy nền: " + results.pip.framesWhileHidden);
+    }
+  });
+
+  // ---- Câu trả lời ----
+  document.querySelectorAll("[data-ans]").forEach(function (b) {
+    b.onclick = function () {
+      var key = b.getAttribute("data-ans");
+      results.answers[key] = b.getAttribute("data-val");
+      document.querySelectorAll('[data-ans="' + key + '"]').forEach(function (x) {
+        x.className = "secondary"; x.style.background = "";
+      });
+      b.className = ""; // nút đặc = đã chọn
+    };
+  });
+
+  // ---- Sao chép ----
+  $("btnCopy").onclick = async function () {
+    results.log = logLines;
+    var text = "KẾT QUẢ TEST MÁY NHẮC CHỮ\n" + JSON.stringify(results, null, 2);
+    try { await navigator.clipboard.writeText(text); $("btnCopy").textContent = "Đã sao chép, dán gửi em"; }
+    catch (e) {
+      var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta);
+      ta.select(); try { document.execCommand("copy"); $("btnCopy").textContent = "Đã sao chép, dán gửi em"; }
+      catch (e2) { alert(text); } ta.remove();
+    }
+  };
+})();
+</script>
+</body>
+</html>

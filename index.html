@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nhắc chữ">
+<meta name="theme-color" content="#000000">
+<title>Máy nhắc chữ</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1a1a1a; --muted: #6b6b6b; --card: #f3f3f3;
+    --line: #dcdcdc; --accent: #0a66ff; --bad: #c62828;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0e0e0e; --fg: #eee; --muted: #9a9a9a; --card: #1b1b1b; --line: #333;
+            --accent: #4d8dff; --bad: #ff6b6b; }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--fg); }
+  body { padding: 12px 16px calc(24px + env(safe-area-inset-bottom));
+         font: 16px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  h1 { font-size: 20px; margin: 4px 0 10px; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 12px 0; }
+  button, select, input[type=text] {
+    font: inherit; border-radius: 10px; min-height: 44px;
+  }
+  button { font-weight: 600; border: 0; padding: 10px 14px; background: var(--accent); color: #fff; }
+  button.ghost { background: transparent; color: var(--accent); border: 1px solid var(--accent); }
+  button.danger { background: transparent; color: var(--bad); border: 1px solid var(--bad); }
+  button:disabled { opacity: .4; }
+  select, input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+                             background: var(--bg); color: var(--fg); }
+  textarea { width: 100%; min-height: 38vh; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
+             background: var(--bg); color: var(--fg); font: 17px/1.5 -apple-system, system-ui, sans-serif; resize: vertical; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row > * { flex: 0 0 auto; }
+  .grow { flex: 1 1 auto !important; min-width: 0; }
+  .muted { color: var(--muted); font-size: 14px; }
+  label.set { display: block; margin: 10px 0 2px; font-size: 14px; }
+  label.set b { float: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; }
+  video { width: 100%; display: block; background: #000; border-radius: 10px; margin-top: 8px; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .controls button { width: 100%; padding: 10px 4px; }
+  .big { width: 100%; font-size: 17px; margin-top: 8px; }
+  ol { margin: 6px 0; padding-left: 20px; }
+  button.rec { background: #e0245e; }
+
+  /* Màn hình quay */
+  .overlay { position: fixed; inset: 0; z-index: 10; background: #000; color: #fff; }
+  .overlay[hidden] { display: none; }
+  #cam { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+         margin: 0; border-radius: 0; background: #000; }
+  #promptBox { position: absolute; left: 0; right: 0; top: env(safe-area-inset-top); }
+  #promptBox canvas { display: block; width: 100%; height: auto; opacity: .92; }
+  #recTop { position: absolute; left: 0; right: 0; bottom: calc(110px + env(safe-area-inset-bottom));
+            display: flex; justify-content: center; gap: 10px; }
+  #recTop button { min-height: 40px; padding: 6px 14px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.4); }
+  #recTop span { align-self: center; font-variant-numeric: tabular-nums; min-width: 92px; text-align: center;
+                 background: rgba(0,0,0,.55); border-radius: 10px; padding: 8px 6px; font-size: 14px; }
+  #recBar { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 20px calc(16px + env(safe-area-inset-bottom));
+            display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; background: rgba(0,0,0,.35); }
+  #recBar .side { background: transparent; border: 1px solid rgba(255,255,255,.5); justify-self: start; }
+  #recBar .side.right { justify-self: end; }
+  #shutter { width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; padding: 0;
+             background: #e0245e; min-height: 0; }
+  #shutter.on { border-radius: 18px; transform: scale(.8); }
+  #rTime { position: absolute; left: 0; right: 0; bottom: calc(160px + env(safe-area-inset-bottom)); text-align: center;
+           font: 700 18px/1 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  #rTime.on { color: #ff4d6d; }
+  #review { display: flex; flex-direction: column; padding: calc(12px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom)); gap: 10px; }
+  #review[hidden] { display: none; }
+  #rv { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; margin: 0; }
+  #review .row button { flex: 1 1 0; }
+  #rInfo { font-size: 13px; color: #bbb; margin: 0; }
+</style>
+</head>
+<body>
+
+<h1>Máy nhắc chữ</h1>
+
+<section>
+  <h2>Kịch bản</h2>
+  <div class="row">
+    <select id="scriptSel" class="grow" aria-label="Chọn kịch bản"></select>
+    <button id="btnNew" class="ghost">Mới</button>
+    <button id="btnDel" class="danger">Xóa</button>
+  </div>
+  <input type="text" id="title" placeholder="Tên kịch bản" style="margin-top:8px">
+  <button id="btnPaste" class="big" style="margin:8px 0">Dán kịch bản vừa copy</button>
+  <textarea id="text" placeholder="Hoặc chạm giữ vào đây và chọn Dán. Xuống dòng để tách đoạn."></textarea>
+  <p class="muted" id="stats"></p>
+</section>
+
+<section>
+  <h2>Quay</h2>
+  <button id="btnRecMode" class="big rec" style="margin-top:0">Quay trong app</button>
+  <p class="muted">Chữ chạy ở trên, camera trước ở dưới. Quay xong bấm "Lưu vào Ảnh".</p>
+</section>
+
+<section>
+  <h2>Khung chữ (dùng với Camera gốc)</h2>
+  <video id="pv" playsinline muted autoplay autopictureinpicture></video>
+  <div class="controls">
+    <button id="btnBack" class="ghost">Lùi 5 giây</button>
+    <button id="btnPlay">Chạy</button>
+    <button id="btnReset" class="ghost">Về đầu</button>
+  </div>
+  <button id="btnPip" class="big">Thả nổi lên Camera</button>
+  <ol class="muted">
+    <li>Bấm "Thả nổi lên Camera". Kéo cửa sổ nhỏ lên sát mép trên, gần camera trước.</li>
+    <li>Vuốt về màn hình chính, mở Camera, chọn Video.</li>
+    <li>Bấm nút ▶ trong cửa sổ nổi (hoặc bấm "Chạy" trước khi rời trang). Chữ đếm ngược rồi chạy. Bấm quay trên Camera trong lúc đếm ngược.</li>
+    <li>Chạm vào cửa sổ nổi để hiện nút tạm dừng.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Cài đặt</h2>
+  <label class="set">Tốc độ đọc <b id="wpmVal"></b></label>
+  <input type="range" id="wpm" min="100" max="320" step="10">
+  <p class="muted" style="margin:2px 0 0">Mỗi tiếng tính là 1 từ. Nói chuyện bình thường thường khoảng 180 đến 220.</p>
+  <label class="set">Cỡ chữ <b id="fontVal"></b></label>
+  <input type="range" id="font" min="40" max="120" step="2">
+  <label class="set">Đếm ngược trước khi chạy <b id="cdVal"></b></label>
+  <input type="range" id="cd" min="0" max="10" step="1">
+  <label class="set">Khung cửa sổ</label>
+  <select id="aspect">
+    <option value="16:9">Ngang 16:9 (khuyên dùng, ít che mặt)</option>
+    <option value="4:3">Ngang 4:3</option>
+    <option value="1:1">Vuông</option>
+    <option value="3:4">Dọc 3:4</option>
+  </select>
+  <label class="set">Chất lượng quay trong app</label>
+  <select id="quality">
+    <option value="1080">1080p (nét hơn)</option>
+    <option value="720">720p (mượt hơn, file nhẹ hơn)</option>
+  </select>
+  <label class="set">Vạch đọc (dòng đang đọc nằm ở đây) <b id="guideVal"></b></label>
+  <input type="range" id="guide" min="10" max="60" step="5">
+</section>
+
+<footer class="muted" style="text-align:center;margin:20px 0 8px">
+  <p style="margin:4px 0">Kịch bản và video không rời khỏi máy bạn. Trang được lưu trữ trên GitHub Pages; GitHub có ghi địa chỉ IP người truy cập.</p>
+  <p style="margin:4px 0">App miễn phí, không bảo đảm. Video chưa lưu sẽ mất nếu đóng trang.</p>
+  <p style="margin:4px 0">Thêm vào màn hình chính (Chia sẻ → Thêm vào MH chính) để không mất kịch bản.</p>
+  <p style="margin:8px 0 0">Làm bởi Phan Quang · <a href="https://www.youtube.com/@PhanQuangAI" target="_blank" rel="noopener" style="color:var(--accent)">YouTube @PhanQuangAI</a></p>
+</footer>
+
+<div id="rec" class="overlay" hidden>
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="promptBox"></div>
+  <div id="rTime">00:00</div>
+  <div id="recTop">
+    <button id="rSlower">Chậm</button>
+    <span id="rWpm"></span>
+    <button id="rFaster">Nhanh</button>
+    <button id="rRewind">Lùi 5s</button>
+  </div>
+  <div id="recBar">
+    <button id="rClose" class="side">Đóng</button>
+    <button id="shutter" aria-label="Quay / Dừng"></button>
+    <button id="rFlip" class="side right">Đổi cam</button>
+  </div>
+</div>
+
+<div id="review" class="overlay" hidden>
+  <video id="rv" playsinline controls></video>
+  <p id="rInfo"></p>
+  <div class="row">
+    <button id="rAgain" class="ghost" style="color:#fff;border-color:#fff">Quay lại</button>
+    <button id="rSave">Lưu vào Ảnh</button>
+  </div>
+  <button id="rRotate" class="ghost" style="color:#fff;border-color:#888">Video bị xoay? Bấm để sửa cho lần quay sau</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+
+  // ---------- Lưu trữ (an toàn khi localStorage bị chặn) ----------
+  function load(key, fallback) {
+    try { var v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; } catch (e) { return fallback; }
+  }
+  function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
+
+  var SAMPLE = "Đây là kịch bản mẫu.\n" +
+    "Bạn dán kịch bản thật vào ô phía trên, chữ ở đây sẽ đổi theo.\n" +
+    "Mỗi lần xuống dòng là một đoạn mới, giữa hai đoạn có khoảng trống để bạn lấy hơi.\n" +
+    "Tốc độ tính theo số từ mỗi phút. Nói chậm thì kéo xuống, nói nhanh thì kéo lên.";
+  var scripts = load("mnc.scripts", null);
+  if (!scripts || !scripts.length) scripts = [{ id: Date.now(), title: "Kịch bản mẫu", text: SAMPLE }];
+  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, quality: "1080",
+                                 current: scripts[0].id, v: 2 },
+                               load("mnc.settings", {}));
+  // Bản cũ mặc định 140 từ/phút là quá chậm với tiếng Việt (mỗi tiếng tính là 1 từ).
+  if (!settings.v || settings.v < 2) { if (settings.wpm <= 140) settings.wpm = 190; settings.v = 2; }
+  function cur() {
+    for (var i = 0; i < scripts.length; i++) if (scripts[i].id === settings.current) return scripts[i];
+    settings.current = scripts[0].id; return scripts[0];
+  }
+
+  // ---------- Canvas ----------
+  var canvas = document.createElement("canvas");
+  var ctx = canvas.getContext("2d");
+  var FONT_FAMILY = '-apple-system, "SF Pro Display", system-ui, "Segoe UI", Roboto, sans-serif';
+  var lines = [], lineH = 0, totalH = 0, words = 0, pxPerSec = 0;
+  var offset = 0;              // px đã cuộn
+  var state = "idle";          // idle | countdown | running | paused | done
+  var cdLeft = 0, lastT = 0;
+
+  function setCanvasSize() {
+    var a = settings.aspect.split(":"), w = +a[0], h = +a[1];
+    var base = 1280;
+    if (w >= h) { canvas.width = base; canvas.height = Math.round(base * h / w); }
+    else { canvas.height = base; canvas.width = Math.round(base * w / h); }
+  }
+
+  var sizedFor = "";
+  function layout() {
+    var ratio = totalH ? offset / totalH : 0;
+    // Chỉ đổi kích thước canvas khi đổi khung: đổi liên tục lúc gõ/dán làm Safari iOS treo luồng video.
+    if (sizedFor !== settings.aspect) { setCanvasSize(); sizedFor = settings.aspect; }
+    var fs = settings.font * (canvas.width / 1280);
+    if (settings.aspect === "3:4") fs = settings.font * 0.9; // khung dọc hẹp
+    ctx.font = "600 " + fs + "px " + FONT_FAMILY;
+    lineH = Math.round(fs * 1.35);
+    var maxW = canvas.width - Math.round(canvas.width * 0.08);
+    var text = cur().text || "";
+    lines = [];
+    words = 0;
+    text.replace(/\r/g, "").split("\n").forEach(function (para, idx) {
+      var ws = para.trim().split(/\s+/).filter(Boolean);
+      if (!ws.length) return;
+      if (lines.length) lines.push(""); // khoảng trống giữa đoạn
+      words += ws.length;
+      var line = "";
+      ws.forEach(function (w) {
+        var test = line ? line + " " + w : w;
+        if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; }
+        else line = test;
+      });
+      if (line) lines.push(line);
+    });
+    totalH = lines.length * lineH;
+    // Tốc độ: số từ/phút -> px/giây theo mật độ chữ thực tế.
+    pxPerSec = words ? (settings.wpm / 60) * (totalH / words) : 0;
+    offset = ratio * totalH;
+    draw();
+  }
+
+  function fmtTime(sec) {
+    sec = Math.max(0, Math.round(sec));
+    return Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2);
+  }
+
+  function draw() {
+    var W = canvas.width, H = canvas.height;
+    var fs = lineH / 1.35;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+    var guideY = Math.round(H * settings.guide / 100);
+    var padX = Math.round(W * 0.04);
+
+    ctx.textBaseline = "middle";
+    ctx.font = "600 " + fs + "px " + FONT_FAMILY;
+    var dim = state === "countdown";
+    for (var i = 0; i < lines.length; i++) {
+      var y = guideY + i * lineH - offset + lineH / 2;
+      if (y < -lineH || y > H + lineH) continue;
+      var d = Math.abs(y - guideY - lineH / 2);
+      // Dòng gần vạch đọc sáng nhất, xa dần thì mờ.
+      var a = d < lineH * 0.6 ? 1 : (y < guideY ? 0.35 : 0.8);
+      if (dim) a *= 0.35;
+      ctx.fillStyle = "rgba(255,255,255," + a + ")";
+      ctx.fillText(lines[i], padX, y);
+    }
+
+    // Vạch đọc
+    ctx.fillStyle = "#ffcc00";
+    ctx.beginPath();
+    ctx.moveTo(0, guideY + lineH * 0.15); ctx.lineTo(padX * 0.7, guideY + lineH / 2); ctx.lineTo(0, guideY + lineH * 0.85);
+    ctx.fill();
+
+    // Thanh tiến độ + thời gian còn lại
+    var p = totalH ? Math.min(1, offset / totalH) : 0;
+    ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.fillRect(0, H - 8, W, 8);
+    ctx.fillStyle = "#ffcc00"; ctx.fillRect(0, H - 8, W * p, 8);
+    var remain = pxPerSec ? (totalH - offset) / pxPerSec : 0;
+    ctx.font = "500 " + Math.round(H * 0.055) + "px " + FONT_FAMILY;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    var info = state === "paused" ? "TẠM DỪNG · còn " + fmtTime(remain)
+             : state === "idle" ? "Sẵn sàng · " + fmtTime(remain) + " · " + settings.wpm + " từ/phút"
+             : state === "done" ? "HẾT" : "còn " + fmtTime(remain);
+    ctx.fillText(info, padX, H - 18);
+
+    if (state === "countdown") {
+      ctx.fillStyle = "#ffcc00";
+      ctx.font = "800 " + Math.round(H * 0.5) + "px " + FONT_FAMILY;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(String(Math.ceil(cdLeft)), W / 2, H / 2);
+      ctx.textAlign = "left";
+    }
+  }
+
+  // Vòng lặp theo thời gian thật. Khi trang hiện: chạy theo nhịp màn hình cho chữ trôi mượt.
+  // Khi trang ở nền (dùng cửa sổ nổi): requestAnimationFrame dừng, nên setInterval chạy thay.
+  function rafLoop() { tick(); requestAnimationFrame(rafLoop); }
+  requestAnimationFrame(rafLoop);
+  setInterval(function () { if (document.hidden) tick(); }, 33);
+  function tick() {
+    var t = performance.now();
+    var dt = lastT ? Math.min((t - lastT) / 1000, 2) : 0;
+    lastT = t;
+    if (state === "countdown") {
+      cdLeft -= dt;
+      if (cdLeft <= 0) setState("running");
+    } else if (state === "running") {
+      offset += pxPerSec * dt;
+      if (offset >= totalH) { offset = totalH; setState("done"); }
+    }
+    draw();
+  }
+
+  var onStateChange = null;
+  function setState(s) {
+    var prev = state;
+    state = s;
+    $("btnPlay").textContent = (s === "running" || s === "countdown") ? "Tạm dừng" : "Chạy";
+    if (onStateChange) onStateChange(prev, s);
+  }
+
+  function start() {
+    if (state === "done") offset = 0;
+    if (state === "paused") { setState("running"); return; }
+    if (settings.cd > 0) { cdLeft = settings.cd; setState("countdown"); } else setState("running");
+  }
+  function pause() { if (state === "running" || state === "countdown") setState("paused"); }
+  function toggle() { (state === "running" || state === "countdown") ? pause() : start(); }
+
+  // ---------- Video nguồn cho PiP ----------
+  var pv = $("pv");
+  layout();
+  if (canvas.captureStream) {
+    pv.srcObject = canvas.captureStream(30);
+    pv.play().catch(function () {});
+  }
+  var ignoreMediaEvents = false;
+  // Nút ▶/❚❚ trong cửa sổ nổi điều khiển chữ.
+  pv.addEventListener("pause", function () { if (!ignoreMediaEvents) pause(); });
+  pv.addEventListener("play", function () {
+    if (ignoreMediaEvents || state === "running" || state === "countdown") return;
+    // Lần play tự động lúc mở trang thì bỏ qua; chỉ chạy khi bấm ▶ trong cửa sổ nổi hoặc đang tạm dừng.
+    if (state === "paused" || isPip()) start();
+  });
+  function isPip() {
+    return document.pictureInPictureElement === pv || pv.webkitPresentationMode === "picture-in-picture";
+  }
+  function ensurePlaying() {
+    if (pv.paused) { ignoreMediaEvents = true; pv.play().catch(function () {}).then(function () { ignoreMediaEvents = false; }); }
+  }
+
+  $("btnPlay").onclick = function () { ensurePlaying(); toggle(); };
+  $("btnBack").onclick = function () { offset = Math.max(0, offset - pxPerSec * 5); if (state === "done") setState("paused"); };
+  $("btnReset").onclick = function () { offset = 0; setState("idle"); };
+  pv.onclick = function () { ensurePlaying(); toggle(); };
+
+  $("btnPip").onclick = async function () {
+    try {
+      ensurePlaying();
+      if (isPip()) {
+        if (document.exitPictureInPicture) await document.exitPictureInPicture();
+        else pv.webkitSetPresentationMode("inline");
+        return;
+      }
+      if (pv.requestPictureInPicture) await pv.requestPictureInPicture();
+      else if (pv.webkitSetPresentationMode) pv.webkitSetPresentationMode("picture-in-picture");
+      else alert("Máy này không hỗ trợ cửa sổ nổi.");
+    } catch (e) { alert("Không thả nổi được: " + e.message); }
+  };
+  function syncPipBtn() { $("btnPip").textContent = isPip() ? "Thu cửa sổ nổi về" : "Thả nổi lên Camera"; }
+  pv.addEventListener("enterpictureinpicture", syncPipBtn);
+  pv.addEventListener("leavepictureinpicture", syncPipBtn);
+  pv.addEventListener("webkitpresentationmodechanged", syncPipBtn);
+
+  // ---------- Kịch bản ----------
+  function renderList() {
+    var sel = $("scriptSel");
+    sel.innerHTML = "";
+    scripts.forEach(function (s) {
+      var o = document.createElement("option");
+      o.value = s.id; o.textContent = s.title || "(chưa đặt tên)";
+      if (s.id === settings.current) o.selected = true;
+      sel.appendChild(o);
+    });
+    var c = cur();
+    $("title").value = c.title || "";
+    $("text").value = c.text || "";
+    updateStats();
+  }
+  function updateStats() {
+    var w = (cur().text || "").trim().split(/\s+/).filter(Boolean).length;
+    $("stats").textContent = w + " từ · khoảng " + fmtTime(w / settings.wpm * 60) + " ở " + settings.wpm + " từ/phút";
+  }
+  var saveTimer = null;
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () { save("mnc.scripts", scripts); save("mnc.settings", settings); }, 300);
+  }
+  $("scriptSel").onchange = function () {
+    settings.current = +this.value; offset = 0; setState("idle"); renderList(); layout(); persist();
+  };
+  $("title").oninput = function () {
+    cur().title = this.value;
+    var o = $("scriptSel").selectedOptions[0]; if (o) o.textContent = this.value || "(chưa đặt tên)";
+    persist();
+  };
+  var layoutTimer = null;
+  function setText(v) {
+    cur().text = v; updateStats(); persist();
+    clearTimeout(layoutTimer); layoutTimer = setTimeout(layout, 250);
+  }
+  $("text").addEventListener("input", function () { setText(this.value); });
+  $("text").addEventListener("paste", function () { var t = this; setTimeout(function () { setText(t.value); }, 0); });
+  $("btnPaste").onclick = async function () {
+    try {
+      var clip = await navigator.clipboard.readText();
+      if (!clip) { alert("Bộ nhớ tạm đang trống. Bạn copy kịch bản trước rồi bấm lại."); return; }
+      if (cur().text && cur().text.trim() && !confirm("Thay toàn bộ kịch bản hiện tại bằng nội dung vừa copy?")) return;
+      $("text").value = clip; setText(clip);
+      offset = 0; setState("idle");
+    } catch (e) {
+      alert("Safari không cho đọc bộ nhớ tạm (" + e.name + "). Bạn chạm giữ trong ô kịch bản rồi chọn Dán.");
+    }
+  };
+  $("btnNew").onclick = function () {
+    var s = { id: Date.now(), title: "Kịch bản " + (scripts.length + 1), text: "" };
+    scripts.unshift(s); settings.current = s.id; offset = 0; setState("idle");
+    renderList(); layout(); persist(); $("text").focus();
+  };
+  $("btnDel").onclick = function () {
+    if (!confirm('Xóa kịch bản "' + (cur().title || "") + '"?')) return;
+    scripts = scripts.filter(function (s) { return s.id !== settings.current; });
+    if (!scripts.length) scripts = [{ id: Date.now(), title: "Kịch bản mới", text: "" }];
+    settings.current = scripts[0].id; offset = 0; setState("idle");
+    renderList(); layout(); persist();
+  };
+
+  // ---------- Cài đặt ----------
+  function bindRange(id, key, fmt, relayout) {
+    var el = $(id);
+    el.value = settings[key];
+    $(id + "Val").textContent = fmt(settings[key]);
+    el.oninput = function () {
+      settings[key] = +el.value;
+      $(id + "Val").textContent = fmt(settings[key]);
+      if (relayout) layout(); else draw();
+      updateStats(); persist();
+    };
+  }
+  bindRange("wpm", "wpm", function (v) { return v + " từ/phút"; }, true);
+  bindRange("font", "font", function (v) { return v; }, true);
+  bindRange("cd", "cd", function (v) { return v ? v + " giây" : "tắt"; }, false);
+  bindRange("guide", "guide", function (v) { return v + "% từ trên xuống"; }, false);
+  $("quality").value = settings.quality;
+  $("quality").onchange = function () { settings.quality = this.value; persist(); };
+  $("aspect").value = settings.aspect;
+  $("aspect").onchange = function () {
+    settings.aspect = this.value; layout(); persist();
+    // Đổi khung thì tạo lại luồng video cho chắc trên iOS.
+    if (canvas.captureStream) { pv.srcObject = canvas.captureStream(30); ensurePlaying(); }
+  };
+
+  // ---------- Quay trong app ----------
+  // Không ghi thẳng luồng camera (Safari iOS ghi file bị xoay). Vẽ từng khung lên canvas rồi ghi canvas.
+  var cam = $("cam"), camStream = null, facing = "user";
+  var recCanvas = document.createElement("canvas"), rctx = recCanvas.getContext("2d");
+  var recorder = null, chunks = [], recBlob = null, recMime = "", recording = false, drawing = false;
+  var recStartT = 0, recTimer = null, recRot = 0, armed = false;
+
+  function pickMime() {
+    var list = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4;codecs=avc1", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"];
+    if (!window.MediaRecorder) return null;
+    for (var i = 0; i < list.length; i++) if (MediaRecorder.isTypeSupported(list[i])) return list[i];
+    return "";
+  }
+
+  async function openCam() {
+    if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); });
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: settings.quality === "720"
+        ? { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
+        : { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
+      audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true }
+    });
+    cam.srcObject = camStream;
+    cam.style.transform = facing === "user" ? "scaleX(-1)" : "none"; // xem như soi gương, file ghi không lật
+    await cam.play().catch(function () {});
+  }
+
+  function updateRecUi() {
+    $("rWpm").textContent = settings.wpm + " từ/phút";
+    $("shutter").classList.toggle("on", recording || armed);
+    $("rTime").classList.toggle("on", recording);
+    $("rFlip").disabled = recording || armed;
+    $("rClose").disabled = recording;
+  }
+
+  $("btnRecMode").onclick = async function () {
+    $("rec").hidden = false;
+    document.body.style.overflow = "hidden";
+    $("promptBox").appendChild(canvas);
+    // Tắt luồng cửa sổ nổi trong lúc quay để máy đỡ nặng.
+    if (pv.srcObject) { pv.srcObject.getTracks().forEach(function (t) { t.stop(); }); pv.srcObject = null; }
+    offset = 0; setState("idle");
+    $("rTime").textContent = "00:00";
+    updateRecUi();
+    try { await openCam(); }
+    catch (e) {
+      alert("Không mở được camera (" + e.name + "). Vào Cài đặt > Safari > Camera và Micro, chọn Cho phép.");
+      closeRec();
+    }
+  };
+
+  function closeRec() {
+    if (recording) return;
+    armed = false;
+    if (camStream) camStream.getTracks().forEach(function (t) { t.stop(); });
+    camStream = null; cam.srcObject = null;
+    if (canvas.captureStream && !pv.srcObject) { pv.srcObject = canvas.captureStream(30); pv.play().catch(function () {}); }
+    if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+    $("rec").hidden = true;
+    document.body.style.overflow = "";
+    setState("idle"); offset = 0;
+  }
+  $("rClose").onclick = closeRec;
+
+  $("rFlip").onclick = async function () {
+    facing = facing === "user" ? "environment" : "user";
+    try { await openCam(); } catch (e) { alert("Không đổi được camera: " + e.message); }
+  };
+
+  // Vẽ đúng lúc camera có khung mới (requestVideoFrameCallback) để không lặp/rơi khung -> hết giật.
+  var hasRVFC = "requestVideoFrameCallback" in HTMLVideoElement.prototype;
+  var vTrack = null, manualFrames = false, recDiag = "";
+  function manualFramesSupported() {
+    return hasRVFC && window.CanvasCaptureMediaStreamTrack && "requestFrame" in CanvasCaptureMediaStreamTrack.prototype;
+  }
+  function drawFrame() {
+    if (!drawing) return;
+    var vw = cam.videoWidth, vh = cam.videoHeight;
+    if (vw && vh) {
+      // Xoay (nếu cần) rồi phủ kín khung 9:16, cắt bớt mép thừa.
+      var sw = (recRot === 90 || recRot === 270) ? vh : vw;
+      var sh = (recRot === 90 || recRot === 270) ? vw : vh;
+      var s = Math.max(recCanvas.width / sw, recCanvas.height / sh);
+      rctx.save();
+      rctx.translate(recCanvas.width / 2, recCanvas.height / 2);
+      if (recRot) rctx.rotate(recRot * Math.PI / 180);
+      rctx.drawImage(cam, -vw * s / 2, -vh * s / 2, vw * s, vh * s);
+      rctx.restore();
+      if (manualFrames) vTrack.requestFrame(); // đẩy đúng 1 khung vào video cho mỗi khung camera
+    }
+    if (hasRVFC) cam.requestVideoFrameCallback(drawFrame); else requestAnimationFrame(drawFrame);
+  }
+
+  function startRecording() {
+    var vw = cam.videoWidth, vh = cam.videoHeight;
+    if (!vw || !vh) { alert("Camera chưa sẵn sàng, bạn bấm lại."); setState("paused"); armed = false; updateRecUi(); return; }
+    var portraitScreen = window.innerHeight > window.innerWidth;
+    var autoRot = (portraitScreen && vw > vh) ? 90 : 0;
+    recRot = (autoRot + settings.rotFix) % 360;
+    // File luôn dọc 9:16.
+    recCanvas.height = settings.quality === "720" ? 1280 : 1920;
+    recCanvas.width = Math.round(recCanvas.height * 9 / 16);
+    recDiag = "camera " + vw + "x" + vh + " · xoay " + recRot + "° · màn hình " + (portraitScreen ? "dọc" : "ngang") +
+              " · " + (manualFramesSupported() ? "khung theo camera" : "khung 30fps");
+    // Thử chế độ đẩy khung thủ công; máy không hỗ trợ thì để trình duyệt tự lấy 30 khung/giây.
+    var probe = recCanvas.captureStream(0).getVideoTracks()[0];
+    if (hasRVFC && probe && typeof probe.requestFrame === "function") { vTrack = probe; manualFrames = true; }
+    else { if (probe) probe.stop(); vTrack = recCanvas.captureStream(30).getVideoTracks()[0]; manualFrames = false; }
+    drawing = true; drawFrame();
+
+    var mixed = new MediaStream([vTrack].concat(camStream.getAudioTracks()));
+    recMime = pickMime();
+    var opts = { videoBitsPerSecond: settings.quality === "720" ? 6000000 : 10000000, audioBitsPerSecond: 128000 };
+    if (recMime) opts.mimeType = recMime;
+    try { recorder = new MediaRecorder(mixed, opts); }
+    catch (e) { alert("Máy không quay được: " + e.message); drawing = false; armed = false; updateRecUi(); return; }
+    chunks = [];
+    recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = onRecorded;
+    recorder.start(1000);
+    recording = true; armed = false;
+    recStartT = performance.now();
+    recTimer = setInterval(function () {
+      $("rTime").textContent = fmtTime((performance.now() - recStartT) / 1000).padStart(5, "0");
+    }, 250);
+    updateRecUi();
+  }
+
+  function stopRecording() {
+    clearInterval(recTimer);
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    recording = false;
+    if (state === "running" || state === "countdown") setState("paused");
+    updateRecUi();
+  }
+
+  // Bắt đầu ghi đúng lúc chữ hết đếm ngược và bắt đầu chạy.
+  onStateChange = function (prev, s) {
+    if (armed && s === "running" && !recording) startRecording();
+    if (s === "done" && recording) setTimeout(stopRecording, 1500); // chừa 1,5 giây cho câu chốt
+  };
+
+  $("shutter").onclick = function () {
+    if (recording) { stopRecording(); return; }
+    if (armed) { armed = false; setState("idle"); updateRecUi(); return; } // hủy trong lúc đếm ngược
+    armed = true;
+    if (state === "done") offset = 0;
+    updateRecUi();
+    if (state === "running") startRecording(); else start();
+  };
+
+  $("promptBox").onclick = function () {
+    if (state === "running" || state === "countdown") pause();
+    else if (state === "paused") setState("running");
+  };
+  function nudgeWpm(d) {
+    settings.wpm = Math.max(100, Math.min(320, settings.wpm + d));
+    $("wpm").value = settings.wpm; $("wpmVal").textContent = settings.wpm + " từ/phút";
+    layout(); updateStats(); updateRecUi(); persist();
+  }
+  $("rSlower").onclick = function () { nudgeWpm(-10); };
+  $("rFaster").onclick = function () { nudgeWpm(10); };
+  $("rRewind").onclick = function () { offset = Math.max(0, offset - pxPerSec * 5); if (state === "done") setState("paused"); };
+
+  function onRecorded() {
+    drawing = false;
+    if (vTrack) { vTrack.stop(); vTrack = null; }
+    var type = ((recorder && recorder.mimeType) || recMime || "video/mp4").split(";")[0];
+    recBlob = new Blob(chunks, { type: type });
+    chunks = [];
+    var rv = $("rv");
+    if (rv.src) URL.revokeObjectURL(rv.src);
+    rv.src = URL.createObjectURL(recBlob);
+    var secs = (performance.now() - recStartT) / 1000;
+    $("rInfo").textContent = recCanvas.width + "x" + recCanvas.height + " · " + fmtTime(secs) + " · " +
+      (recBlob.size / 1048576).toFixed(1) + " MB\n" + recDiag;
+    $("rInfo").style.whiteSpace = "pre-line";
+    $("rSave").textContent = "Lưu vào Ảnh"; $("rSave").disabled = false;
+    $("review").hidden = false;
+  }
+
+  $("rAgain").onclick = function () {
+    $("review").hidden = true;
+    var rv = $("rv"); rv.pause();
+    offset = 0; setState("idle"); $("rTime").textContent = "00:00";
+  };
+
+  $("rSave").onclick = async function () {
+    if (!recBlob) return;
+    var ext = recBlob.type.indexOf("webm") >= 0 ? "webm" : "mp4";
+    var name = "nhac-chu-" + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "") + "." + ext;
+    var file = new File([recBlob], name, { type: recBlob.type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        $("rSave").textContent = "Đã mở bảng lưu";
+      } catch (e) {
+        if (e.name !== "AbortError") alert("Không lưu được: " + e.message);
+      }
+    } else {
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(file); a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+    }
+  };
+
+  $("rRotate").onclick = function () {
+    settings.rotFix = (settings.rotFix + 90) % 360;
+    persist();
+    $("rRotate").textContent = "Đã chỉnh xoay thêm " + settings.rotFix + "°. Quay lại 1 clip ngắn để kiểm tra.";
+  };
+
+  window.addEventListener("beforeunload", function (e) { if (recording) { e.preventDefault(); e.returnValue = ""; } });
+
+  renderList();
+})();
+</script>
+</body>
+</html>
