@@ -67,6 +67,9 @@
   #shutter { width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff; padding: 0;
              background: #e0245e; min-height: 0; }
   #shutter.on { border-radius: 18px; transform: scale(.8); }
+  #meter { position: absolute; left: 25%; right: 25%; bottom: calc(150px + env(safe-area-inset-bottom)); height: 6px;
+           background: rgba(255,255,255,.2); border-radius: 3px; overflow: hidden; }
+  #meterBar { height: 100%; width: 0; background: #3fbf6a; transition: width .08s linear; }
   #rTime { position: absolute; left: 0; right: 0; bottom: calc(160px + env(safe-area-inset-bottom)); text-align: center;
            font: 700 18px/1 -apple-system, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
   #rTime.on { color: #ff4d6d; }
@@ -138,6 +141,9 @@
     <option value="1080">1080p (nét hơn)</option>
     <option value="720">720p (mượt hơn, file nhẹ hơn)</option>
   </select>
+  <label class="set">Tăng âm lượng micro <b id="micVal"></b></label>
+  <input type="range" id="mic" min="1" max="4" step="0.5">
+  <p class="muted" style="margin:2px 0 0">Lúc quay, thanh dưới đồng hồ nên xanh khi nói. Đỏ là quá to, vàng là nhỏ.</p>
   <label class="set">Vạch đọc (dòng đang đọc nằm ở đây) <b id="guideVal"></b></label>
   <input type="range" id="guide" min="10" max="60" step="5">
 </section>
@@ -153,6 +159,7 @@
   <video id="cam" playsinline muted autoplay></video>
   <div id="promptBox"></div>
   <div id="rTime">00:00</div>
+  <div id="meter" aria-label="Mức tiếng micro"><div id="meterBar"></div></div>
   <div id="recTop">
     <button id="rSlower">Chậm</button>
     <span id="rWpm"></span>
@@ -193,7 +200,7 @@
     "Tốc độ tính theo số từ mỗi phút. Nói chậm thì kéo xuống, nói nhanh thì kéo lên.";
   var scripts = load("mnc.scripts", null);
   if (!scripts || !scripts.length) scripts = [{ id: Date.now(), title: "Kịch bản mẫu", text: SAMPLE }];
-  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, quality: "1080",
+  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, quality: "1080", micGain: 2,
                                  current: scripts[0].id, v: 2 },
                                load("mnc.settings", {}));
   // Bản cũ mặc định 140 từ/phút là quá chậm với tiếng Việt (mỗi tiếng tính là 1 từ).
@@ -467,6 +474,13 @@
   bindRange("guide", "guide", function (v) { return v + "% từ trên xuống"; }, false);
   $("quality").value = settings.quality;
   $("quality").onchange = function () { settings.quality = this.value; persist(); };
+  $("mic").value = settings.micGain;
+  $("micVal").textContent = "x" + settings.micGain;
+  $("mic").oninput = function () {
+    settings.micGain = +this.value; $("micVal").textContent = "x" + settings.micGain;
+    if (micGain) micGain.gain.value = settings.micGain;
+    persist();
+  };
   $("aspect").value = settings.aspect;
   $("aspect").onchange = function () {
     settings.aspect = this.value; layout(); persist();
@@ -494,12 +508,60 @@
       video: settings.quality === "720"
         ? { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }
         : { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
-      audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: true }
+      // Để iPhone bật chế độ xử lý giọng nói (to và rõ hơn chế độ thô).
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
     });
     cam.srcObject = camStream;
     cam.style.transform = facing === "user" ? "scaleX(-1)" : "none"; // xem như soi gương, file ghi không lật
     await cam.play().catch(function () {});
+    setupAudio();
   }
+
+  // ---------- Âm thanh: gộp về mono, tăng âm lượng, nén, rồi chép ra cả 2 kênh trái/phải ----------
+  var actx = null, micSrc = null, micGain = null, audioDest = null, analyser = null, meterBuf = null;
+  function setupAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC || !camStream || !camStream.getAudioTracks().length) { return; }
+      if (!actx) actx = new AC();
+      if (!audioDest) {
+        var mono = actx.createGain();
+        mono.channelCount = 1; mono.channelCountMode = "explicit"; mono.channelInterpretation = "speakers";
+        micGain = actx.createGain();
+        var comp = actx.createDynamicsCompressor();
+        comp.threshold.value = -18; comp.knee.value = 12; comp.ratio.value = 4;
+        comp.attack.value = 0.005; comp.release.value = 0.2;
+        var merger = actx.createChannelMerger(2);
+        audioDest = actx.createMediaStreamDestination();
+        analyser = actx.createAnalyser(); analyser.fftSize = 1024;
+        meterBuf = new Uint8Array(analyser.fftSize);
+        mono.connect(micGain); micGain.connect(comp);
+        comp.connect(merger, 0, 0); comp.connect(merger, 0, 1);
+        merger.connect(audioDest);
+        comp.connect(analyser);
+        actx._mono = mono;
+      }
+      micGain.gain.value = settings.micGain;
+      if (micSrc) { try { micSrc.disconnect(); } catch (e) {} }
+      micSrc = actx.createMediaStreamSource(new MediaStream(camStream.getAudioTracks()));
+      micSrc.connect(actx._mono);
+      if (actx.state === "suspended") actx.resume();
+    } catch (e) { audioDest = null; analyser = null; }
+  }
+  function recAudioTracks() {
+    if (audioDest && actx && actx.state !== "closed") return audioDest.stream.getAudioTracks();
+    return camStream.getAudioTracks(); // dự phòng nếu Web Audio không chạy
+  }
+  // Thanh mức tiếng
+  setInterval(function () {
+    if ($("rec").hidden || !analyser) return;
+    analyser.getByteTimeDomainData(meterBuf);
+    var peak = 0;
+    for (var i = 0; i < meterBuf.length; i++) { var v = Math.abs(meterBuf[i] - 128) / 128; if (v > peak) peak = v; }
+    var bar = $("meterBar");
+    bar.style.width = Math.min(100, peak * 100) + "%";
+    bar.style.background = peak > 0.9 ? "#ff4d4d" : peak > 0.25 ? "#3fbf6a" : "#ffcc00";
+  }, 80);
 
   function updateRecUi() {
     $("rWpm").textContent = settings.wpm + " từ/phút";
@@ -510,6 +572,8 @@
   }
 
   $("btnRecMode").onclick = async function () {
+    // Tạo AudioContext ngay trong lúc chạm để iOS không chặn.
+    try { if (!actx) { var AC0 = window.AudioContext || window.webkitAudioContext; if (AC0) actx = new AC0(); } } catch (e) {}
     $("rec").hidden = false;
     document.body.style.overflow = "hidden";
     $("promptBox").appendChild(canvas);
@@ -584,7 +648,8 @@
     else { if (probe) probe.stop(); vTrack = recCanvas.captureStream(30).getVideoTracks()[0]; manualFrames = false; }
     drawing = true; drawFrame();
 
-    var mixed = new MediaStream([vTrack].concat(camStream.getAudioTracks()));
+    if (actx && actx.state === "suspended") actx.resume();
+    var mixed = new MediaStream([vTrack].concat(recAudioTracks()));
     recMime = pickMime();
     var opts = { videoBitsPerSecond: settings.quality === "720" ? 6000000 : 10000000, audioBitsPerSecond: 128000 };
     if (recMime) opts.mimeType = recMime;
@@ -617,6 +682,7 @@
   };
 
   $("shutter").onclick = function () {
+    if (actx && actx.state === "suspended") actx.resume(); // iOS chỉ cho bật âm thanh trong lúc chạm
     if (recording) { stopRecording(); return; }
     if (armed) { armed = false; setState("idle"); updateRecUi(); return; } // hủy trong lúc đếm ngược
     armed = true;
