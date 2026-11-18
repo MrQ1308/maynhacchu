@@ -655,10 +655,16 @@
     if (recMime) opts.mimeType = recMime;
     try { recorder = new MediaRecorder(mixed, opts); }
     catch (e) { alert("Máy không quay được: " + e.message); drawing = false; armed = false; updateRecUi(); return; }
-    chunks = [];
+    chunks = []; recError = ""; finished = false;
+    clearTimeout(autoStopTimer); clearTimeout(watchdog);
     recorder.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
     recorder.onstop = onRecorded;
+    recorder.onerror = function (e) {
+      recError = (e.error && (e.error.name + ": " + e.error.message)) || "lỗi không rõ";
+      if (recording) stopRecording();
+    };
     recorder.start(1000);
+    try { sessionStorage.setItem("mnc.recording", String(Date.now())); } catch (e) {}
     recording = true; armed = false;
     recStartT = performance.now();
     recTimer = setInterval(function () {
@@ -667,9 +673,16 @@
     updateRecUi();
   }
 
+  var recError = "", finished = false, autoStopTimer = null, watchdog = null;
   function stopRecording() {
-    clearInterval(recTimer);
-    if (recorder && recorder.state !== "inactive") recorder.stop();
+    clearInterval(recTimer); clearTimeout(autoStopTimer);
+    if (recorder && recorder.state !== "inactive") {
+      try { recorder.requestData(); } catch (e) {}
+      try { recorder.stop(); } catch (e) { recError = recError || ("stop: " + e.message); }
+    }
+    // Chốt chặn: nếu Safari không báo "đã dừng" trong 4 giây thì tự mở màn lưu với dữ liệu đã có.
+    clearTimeout(watchdog);
+    watchdog = setTimeout(function () { if (!finished) { recError = recError || "Safari không báo quay xong"; onRecorded(); } }, 4000);
     recording = false;
     if (state === "running" || state === "countdown") setState("paused");
     updateRecUi();
@@ -678,7 +691,7 @@
   // Bắt đầu ghi đúng lúc chữ hết đếm ngược và bắt đầu chạy.
   onStateChange = function (prev, s) {
     if (armed && s === "running" && !recording) startRecording();
-    if (s === "done" && recording) setTimeout(stopRecording, 1500); // chừa 1,5 giây cho câu chốt
+    if (s === "done" && recording) { clearTimeout(autoStopTimer); autoStopTimer = setTimeout(stopRecording, 1500); } // chừa 1,5 giây cho câu chốt
   };
 
   $("shutter").onclick = function () {
@@ -705,27 +718,56 @@
   $("rRewind").onclick = function () { offset = Math.max(0, offset - pxPerSec * 5); if (state === "done") setState("paused"); };
 
   function onRecorded() {
+    if (finished) return;
+    finished = true;
+    clearTimeout(watchdog);
     drawing = false;
-    if (vTrack) { vTrack.stop(); vTrack = null; }
-    var type = ((recorder && recorder.mimeType) || recMime || "video/mp4").split(";")[0];
-    recBlob = new Blob(chunks, { type: type });
-    chunks = [];
-    var rv = $("rv");
-    if (rv.src) URL.revokeObjectURL(rv.src);
-    rv.src = URL.createObjectURL(recBlob);
-    var secs = (performance.now() - recStartT) / 1000;
-    $("rInfo").textContent = recCanvas.width + "x" + recCanvas.height + " · " + fmtTime(secs) + " · " +
-      (recBlob.size / 1048576).toFixed(1) + " MB\n" + recDiag;
+    try { sessionStorage.removeItem("mnc.recording"); } catch (e) {}
+    var msg = "";
+    try {
+      if (vTrack) { vTrack.stop(); vTrack = null; }
+      var type = ((recorder && recorder.mimeType) || recMime || "video/mp4").split(";")[0];
+      recBlob = chunks.length ? new Blob(chunks, { type: type }) : null;
+      chunks = [];
+      var rv = $("rv");
+      if (rv.src) URL.revokeObjectURL(rv.src);
+      if (recBlob) rv.src = URL.createObjectURL(recBlob); else rv.removeAttribute("src");
+      var secs = (performance.now() - recStartT) / 1000;
+      msg = recCanvas.width + "x" + recCanvas.height + " · " + fmtTime(secs) + " · " +
+        (recBlob ? (recBlob.size / 1048576).toFixed(1) : "0") + " MB\n" + recDiag;
+    } catch (e) { recError = recError || e.message; }
+    if (!recBlob) msg = "Không có dữ liệu video. Bấm Quay lại để quay lần nữa.\n" + msg;
+    if (recError) msg += "\nLỗi: " + recError;
+    $("rInfo").textContent = msg;
     $("rInfo").style.whiteSpace = "pre-line";
-    $("rSave").textContent = "Lưu vào Ảnh"; $("rSave").disabled = false;
+    $("rSave").textContent = "Lưu vào Ảnh"; $("rSave").disabled = !recBlob;
     $("review").hidden = false;
+  }
+
+  function releaseTake() {
+    var rv = $("rv");
+    rv.pause();
+    if (rv.src) URL.revokeObjectURL(rv.src);
+    rv.removeAttribute("src"); rv.load();
+    recBlob = null; chunks = []; recorder = null;
   }
 
   $("rAgain").onclick = function () {
     $("review").hidden = true;
-    var rv = $("rv"); rv.pause();
+    releaseTake(); // giải phóng bộ nhớ clip cũ, tránh Safari hết bộ nhớ sau vài lần quay
     offset = 0; setState("idle"); $("rTime").textContent = "00:00";
   };
+
+  // Nếu lần trước đang quay mà trang bị tải lại (thường do iPhone hết bộ nhớ), báo cho người dùng biết.
+  try {
+    if (sessionStorage.getItem("mnc.recording")) {
+      sessionStorage.removeItem("mnc.recording");
+      setTimeout(function () {
+        alert("Lần quay trước bị Safari tải lại trang nên clip bị mất (thường do máy hết bộ nhớ).\n" +
+              "Nên chọn 720p trong Cài đặt, quay ngắn hơn, và đóng bớt app đang mở.");
+      }, 500);
+    }
+  } catch (e) {}
 
   $("rSave").onclick = async function () {
     if (!recBlob) return;
