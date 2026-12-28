@@ -104,7 +104,7 @@
   <p class="muted">Màn hình chia đôi: chữ ở nửa trên, camera trước ở nửa dưới. Quay xong bấm "Lưu vào Ảnh".</p>
 </section>
 
-<section>
+<section id="pipSec">
   <h2>Khung chữ (dùng với Camera gốc)</h2>
   <video id="pv" playsinline muted autoplay autopictureinpicture></video>
   <div class="controls">
@@ -130,6 +130,7 @@
   <input type="range" id="font" min="40" max="120" step="2">
   <label class="set">Đếm ngược trước khi chạy <b id="cdVal"></b></label>
   <input type="range" id="cd" min="0" max="10" step="1">
+  <div id="aspectRow">
   <label class="set">Khung cửa sổ nổi</label>
   <select id="aspect">
     <option value="16:9">Ngang 16:9 (khuyên dùng, ít che mặt)</option>
@@ -137,6 +138,7 @@
     <option value="1:1">Vuông</option>
     <option value="3:4">Dọc 3:4</option>
   </select>
+  </div>
   <label class="set" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gate" style="width:22px;height:22px;margin:0">Chữ dừng khi bạn im lặng (khi quay trong app)</label>
   <label class="set">Chất lượng quay trong app</label>
   <select id="quality">
@@ -837,6 +839,9 @@
   };
 
   window.addEventListener("beforeunload", function (e) { if (recording) { e.preventDefault(); e.returnValue = ""; } });
+
+  // iPhone tắt cửa sổ nổi khi mở app Camera, nên ẩn phần này để khỏi làm theo nhầm.
+  if (/iPhone|iPod/.test(navigator.userAgent)) { $("pipSec").hidden = true; $("aspectRow").hidden = true; }
 
   renderList();
 })();

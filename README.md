@@ -24,7 +24,7 @@ Nên thêm app vào màn hình chính (Safari: Chia sẻ → Thêm vào MH chín
 
 - **Tốc độ đọc**: tính theo số tiếng mỗi phút. Nói chuyện bình thường khoảng 180 đến 220.
 - **Chất lượng quay**: 1080p nét hơn; 720p mượt hơn trên máy yếu.
-- **Khung chữ (dùng với Camera gốc)**: thả chữ thành cửa sổ nổi rồi quay bằng app Camera của máy, giữ được chống rung và HDR. Trên iPhone đã thử, mở app Camera thì cửa sổ nổi tự tắt, nên dùng "Quay trong app".
+- **Khung chữ (dùng với Camera gốc)**: thả chữ thành cửa sổ nổi rồi quay bằng app Camera của máy, giữ được chống rung và HDR. Mục này được ẩn trên iPhone vì mở app Camera thì cửa sổ nổi tự tắt; trên iPhone hãy dùng "Quay trong app".
 
 ## Quyền riêng tư
 
