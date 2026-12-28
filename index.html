@@ -147,8 +147,10 @@
   <label class="set">Tăng âm lượng micro <b id="micVal"></b></label>
   <input type="range" id="mic" min="1" max="4" step="0.5">
   <p class="muted" style="margin:2px 0 0">Lúc quay, thanh dưới đồng hồ nên xanh khi nói. Đỏ là quá to, vàng là nhỏ.</p>
-  <label class="set">Vạch đọc (dòng đang đọc nằm ở đây) <b id="guideVal"></b></label>
+  <div id="guideRow">
+  <label class="set">Vạch đọc của cửa sổ nổi <b id="guideVal"></b></label>
   <input type="range" id="guide" min="10" max="60" step="5">
+  </div>
 </section>
 
 <footer class="muted" style="text-align:center;margin:20px 0 8px">
@@ -280,9 +282,10 @@
     var W = canvas.width, H = canvas.height;
     var fs = lineH / 1.35;
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
-    // Khung quay cao hơn khung 16:9: tính vạch đọc và cỡ chữ phụ theo chiều cao 16:9 để dòng đọc vẫn sát camera.
+    // Khung quay cao hơn khung 16:9: tính cỡ chữ phụ theo chiều cao 16:9.
     var baseH = recMode ? Math.min(H, Math.round(W * 9 / 16)) : H;
-    var guideY = Math.round(baseH * settings.guide / 100);
+    // Khi quay: dòng đọc nằm sát mép trên, gần camera trước nhất mà chữ không bị cắt.
+    var guideY = recMode ? Math.round(lineH * 0.5) : Math.round(H * settings.guide / 100);
     var padX = Math.round(W * 0.04);
 
     ctx.textBaseline = "middle";
@@ -817,7 +820,7 @@
   window.addEventListener("beforeunload", function (e) { if (recording) { e.preventDefault(); e.returnValue = ""; } });
 
   // iPhone tắt cửa sổ nổi khi mở app Camera, nên ẩn phần này để khỏi làm theo nhầm.
-  if (/iPhone|iPod/.test(navigator.userAgent)) { $("pipSec").hidden = true; $("aspectRow").hidden = true; }
+  if (/iPhone|iPod/.test(navigator.userAgent)) { $("pipSec").hidden = true; $("aspectRow").hidden = true; $("guideRow").hidden = true; }
 
   renderList();
 })();
