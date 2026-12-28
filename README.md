@@ -12,6 +12,8 @@
 4. Bấm nút tròn đỏ. Chữ đếm ngược, rồi chữ chạy và máy bắt đầu quay cùng lúc.
 5. Bấm nút đỏ lần nữa để dừng, xem lại, bấm **"Lưu vào Ảnh"**.
 
+Quay clip dài: sau khi dừng, app có thể cần một lúc để xử lý. Đợi hết dòng "Đang xử lý video" rồi bấm lưu, đừng đóng trang.
+
 Trong lúc quay:
 - **Chậm / Nhanh**: chỉnh tốc độ chữ, mỗi lần 10 từ/phút.
 - **Lùi 5s**: khi nói vấp.
