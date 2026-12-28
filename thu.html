@@ -79,11 +79,40 @@
   #rv { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; margin: 0; }
   #review .row button { flex: 1 1 0; }
   #rInfo { font-size: 13px; color: #bbb; margin: 0; }
+  #rotateHint { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 20px; display: flex; align-items: center;
+                justify-content: center; text-align: center; background: #000; color: #ffcc00; font-size: 18px; }
+  #rotateHint[hidden] { display: none; }
+
+  @media (orientation: landscape) {
+    /* Quay ngang: chữ một bên (phía camera trước), hình xem trước và nút một bên. */
+    #rec.ngang { flex-direction: row; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    #rec.ngang.camRight { flex-direction: row-reverse; }
+    .ngang #promptBox { border-bottom: 0; }
+    .ngang #camArea { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+                      grid-template-rows: minmax(0, 1fr) auto; border-left: 2px solid #333; }
+    .ngang.camRight #camArea { border-left: 0; border-right: 2px solid #333; }
+    /* Khung 16:9 lớn nhất vừa ô: đúng bằng phần được ghi vào file. */
+    .ngang #camBox { grid-column: 1 / -1; grid-row: 1; width: auto; height: auto; max-width: none; min-height: 0;
+                     aspect-ratio: auto; container-type: size; display: flex; align-items: center; justify-content: center; }
+    .ngang #cam { position: static; width: min(100cqw, 177.78cqh); height: min(56.25cqw, 100cqh); }
+    .ngang .side-col { grid-row: 2; min-width: 0; flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: center; }
+    .ngang .side-col button { width: auto; min-width: 64px; padding: 4px 8px; }
+    .ngang .side-col #shutter { width: 60px; height: 60px; min-width: 0; padding: 0; }
+    .ngang #meter { width: 56px; }
+
+    /* Xem lại: video bên trái, nút bên phải để video không bị ép nhỏ. */
+    #review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 240px); grid-template-rows: 1fr auto auto auto 1fr;
+              column-gap: 14px; padding-left: calc(16px + env(safe-area-inset-left)); padding-right: calc(16px + env(safe-area-inset-right)); }
+    #rv { grid-column: 1; grid-row: 1 / -1; height: 100%; }
+    #rInfo { grid-column: 2; grid-row: 2; }
+    #review .row { grid-column: 2; grid-row: 3; }
+    #rRotate { grid-column: 2; grid-row: 4; font-size: 14px; }
+  }
 </style>
 </head>
 <body>
 
-<h1>Máy nhắc chữ (bản thử chia đôi)</h1>
+<h1>Máy nhắc chữ (bản thử quay ngang)</h1>
 
 <section>
   <h2>Kịch bản</h2>
@@ -100,11 +129,12 @@
 
 <section>
   <h2>Quay</h2>
-  <button id="btnRecMode" class="big rec" style="margin-top:0">Quay trong app</button>
-  <p class="muted">Màn hình chia đôi: chữ ở nửa trên, camera trước ở nửa dưới. Quay xong bấm "Lưu vào Ảnh".</p>
+  <button id="btnRecMode" class="big rec" style="margin-top:0">Quay dọc 9:16</button>
+  <button id="btnRecWide" class="big rec">Quay ngang 16:9</button>
+  <p class="muted">Màn hình chia đôi. Quay dọc: chữ ở trên, camera trước ở dưới. Quay ngang: tắt khóa xoay màn hình rồi xoay ngang máy, chữ nằm về phía camera trước. Quay xong bấm "Lưu vào Ảnh".</p>
 </section>
 
-<section>
+<section id="pipSec">
   <h2>Khung chữ (dùng với Camera gốc)</h2>
   <video id="pv" playsinline muted autoplay autopictureinpicture></video>
   <div class="controls">
@@ -130,6 +160,7 @@
   <input type="range" id="font" min="40" max="120" step="2">
   <label class="set">Đếm ngược trước khi chạy <b id="cdVal"></b></label>
   <input type="range" id="cd" min="0" max="10" step="1">
+  <div id="aspectRow">
   <label class="set">Khung cửa sổ nổi</label>
   <select id="aspect">
     <option value="16:9">Ngang 16:9 (khuyên dùng, ít che mặt)</option>
@@ -137,7 +168,7 @@
     <option value="1:1">Vuông</option>
     <option value="3:4">Dọc 3:4</option>
   </select>
-  <label class="set" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gate" style="width:22px;height:22px;margin:0">Chữ dừng khi bạn im lặng (khi quay trong app)</label>
+  </div>
   <label class="set">Chất lượng quay trong app</label>
   <select id="quality">
     <option value="1080">1080p (nét hơn)</option>
@@ -146,8 +177,10 @@
   <label class="set">Tăng âm lượng micro <b id="micVal"></b></label>
   <input type="range" id="mic" min="1" max="4" step="0.5">
   <p class="muted" style="margin:2px 0 0">Lúc quay, thanh dưới đồng hồ nên xanh khi nói. Đỏ là quá to, vàng là nhỏ.</p>
-  <label class="set">Vạch đọc (dòng đang đọc nằm ở đây) <b id="guideVal"></b></label>
+  <div id="guideRow">
+  <label class="set">Vạch đọc của cửa sổ nổi <b id="guideVal"></b></label>
   <input type="range" id="guide" min="10" max="60" step="5">
+  </div>
 </section>
 
 <footer class="muted" style="text-align:center;margin:20px 0 8px">
@@ -158,7 +191,7 @@
 </footer>
 
 <div id="rec" class="overlay" hidden>
-  <div id="promptBox"></div>
+  <div id="promptBox"><p id="rotateHint" hidden>Xoay ngang máy để quay.<br>Nếu màn hình không xoay theo, tắt khóa xoay trong Trung tâm điều khiển.</p></div>
   <div id="camArea">
     <div class="side-col">
       <button id="rFaster">Nhanh</button>
@@ -204,7 +237,7 @@
     "Tốc độ tính theo số từ mỗi phút. Nói chậm thì kéo xuống, nói nhanh thì kéo lên.";
   var scripts = load("mnc.scripts", null);
   if (!scripts || !scripts.length) scripts = [{ id: Date.now(), title: "Kịch bản mẫu", text: SAMPLE }];
-  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, quality: "1080", micGain: 2, voiceGate: true,
+  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, rotFixWide: 0, quality: "1080", micGain: 2,
                                  current: scripts[0].id, v: 2 },
                                load("mnc.settings", {}));
   // Bản cũ mặc định 140 từ/phút là quá chậm với tiếng Việt (mỗi tiếng tính là 1 từ).
@@ -223,7 +256,8 @@
   var state = "idle";          // idle | countdown | running | paused | done
   var cdLeft = 0, lastT = 0;
 
-  var recMode = false; // đang ở màn hình quay: canvas có tỷ lệ đúng bằng nửa trên màn hình
+  var recMode = false; // đang ở màn hình quay: canvas có tỷ lệ đúng bằng khung chữ trên màn hình
+  var recWide = false; // quay ngang 16:9
   function paneH() {
     var box = $("promptBox");
     return box.clientWidth && box.clientHeight ? Math.round(1280 * box.clientHeight / box.clientWidth) : 720;
@@ -279,9 +313,12 @@
     var W = canvas.width, H = canvas.height;
     var fs = lineH / 1.35;
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
-    // Khung quay cao hơn khung 16:9: tính vạch đọc và cỡ chữ phụ theo chiều cao 16:9 để dòng đọc vẫn sát camera.
+    // Khung quay cao hơn khung 16:9: tính cỡ chữ phụ theo chiều cao 16:9.
     var baseH = recMode ? Math.min(H, Math.round(W * 9 / 16)) : H;
-    var guideY = Math.round(baseH * settings.guide / 100);
+    // Khi quay: dòng đọc nằm sát mép trên, gần camera trước nhất mà chữ không bị cắt.
+    // Quay ngang: camera trước nằm giữa cạnh bên, nên dòng đang đọc đặt giữa khung cho sát camera.
+    var guideY = !recMode ? Math.round(H * settings.guide / 100)
+               : recWide ? Math.round((H - lineH) / 2) : Math.round(lineH * 0.5);
     var padX = Math.round(W * 0.04);
 
     ctx.textBaseline = "middle";
@@ -315,7 +352,7 @@
     ctx.fillStyle = "rgba(255,255,255,.55)";
     var info = state === "paused" ? "TẠM DỪNG · còn " + fmtTime(remain)
              : state === "idle" ? "Sẵn sàng · " + fmtTime(remain) + " · " + settings.wpm + " từ/phút"
-             : state === "done" ? "HẾT" : waiting && state === "running" ? "CHỜ BẠN NÓI · còn " + fmtTime(remain) : "còn " + fmtTime(remain);
+             : state === "done" ? "HẾT" : "còn " + fmtTime(remain);
     ctx.fillText(info, padX, H - 18);
 
     if (state === "countdown") {
@@ -340,28 +377,10 @@
       cdLeft -= dt;
       if (cdLeft <= 0) setState("running");
     } else if (state === "running") {
-      if (!waitingVoice(t, dt)) offset += pxPerSec * dt;
+      offset += pxPerSec * dt;
       if (offset >= totalH) { offset = totalH; setState("done"); }
     }
     draw();
-  }
-
-  // ---------- Chữ dừng khi im lặng ----------
-  // Đo tiếng micro trước khi tăng âm lượng. Không đo được thì chữ chạy bình thường như cũ.
-  var gateAn = null, gateBuf = null, noiseFloor = 0.005, lastVoice = 0, heardSignal = false, waiting = false;
-  function waitingVoice(t, dt) {
-    waiting = false;
-    if (!recMode || !settings.voiceGate || !gateAn || !actx || actx.state !== "running") return false;
-    gateAn.getFloatTimeDomainData(gateBuf);
-    var sum = 0;
-    for (var i = 0; i < gateBuf.length; i++) sum += gateBuf[i] * gateBuf[i];
-    var rms = Math.sqrt(sum / gateBuf.length);
-    if (rms > 0.0005) heardSignal = true;
-    // Mức ồn nền: hạ ngay khi yên, nâng từ từ khi có tiếng đều (quạt, điều hòa).
-    noiseFloor = rms < noiseFloor ? rms : noiseFloor + (rms - noiseFloor) * Math.min(1, dt / 8);
-    if (rms > Math.max(noiseFloor * 2.5, 0.012)) lastVoice = t;
-    waiting = heardSignal && t - lastVoice > 800; // ngắt hơi ngắn thì chữ vẫn chạy
-    return waiting;
   }
 
   var onStateChange = null;
@@ -504,8 +523,6 @@
   bindRange("font", "font", function (v) { return v; }, true);
   bindRange("cd", "cd", function (v) { return v ? v + " giây" : "tắt"; }, false);
   bindRange("guide", "guide", function (v) { return v + "% từ trên xuống"; }, false);
-  $("gate").checked = settings.voiceGate;
-  $("gate").onchange = function () { settings.voiceGate = this.checked; persist(); };
   $("quality").value = settings.quality;
   $("quality").onchange = function () { settings.quality = this.value; persist(); };
   $("mic").value = settings.micGain;
@@ -572,9 +589,6 @@
         mono.connect(micGain); micGain.connect(comp);
         comp.connect(merger, 0, 0); comp.connect(merger, 0, 1);
         merger.connect(audioDest);
-        gateAn = actx.createAnalyser(); gateAn.fftSize = 2048;
-        gateBuf = new Float32Array(gateAn.fftSize);
-        mono.connect(gateAn);
         comp.connect(analyser);
         actx._mono = mono;
       }
@@ -583,7 +597,7 @@
       micSrc = actx.createMediaStreamSource(new MediaStream(camStream.getAudioTracks()));
       micSrc.connect(actx._mono);
       if (actx.state === "suspended") actx.resume();
-    } catch (e) { audioDest = null; analyser = null; gateAn = null; }
+    } catch (e) { audioDest = null; analyser = null; }
   }
   function recAudioTracks() {
     if (audioDest && actx && actx.state !== "closed") return audioDest.stream.getAudioTracks();
@@ -606,11 +620,29 @@
     $("rTime").classList.toggle("on", recording);
     $("rFlip").disabled = recording || armed;
     $("rClose").disabled = recording;
+    // Chọn quay ngang mà máy còn dựng dọc thì chưa cho bấm quay.
+    var needTurn = recWide && !wideScreen() && !recording && !armed;
+    $("shutter").disabled = needTurn;
+    $("rotateHint").hidden = !needTurn;
+  }
+  function wideScreen() { return window.matchMedia("(orientation: landscape)").matches; }
+  // Xoay ngang thì camera trước nằm bên trái hoặc bên phải: đặt chữ về đúng phía đó.
+  function placeLensSide() {
+    var a = typeof window.orientation === "number" ? window.orientation
+          : (screen.orientation ? screen.orientation.angle : 90);
+    $("rec").classList.toggle("camRight", a === -90 || a === 270);
+  }
+  function relayout() {
+    if (!recMode) return;
+    placeLensSide(); layout(); updateRecUi();
   }
 
-  $("btnRecMode").onclick = async function () {
+  async function openRec(wide) {
     // Tạo AudioContext ngay trong lúc chạm để iOS không chặn.
     try { if (!actx) { var AC0 = window.AudioContext || window.webkitAudioContext; if (AC0) actx = new AC0(); } } catch (e) {}
+    recWide = wide;
+    $("rec").classList.toggle("ngang", wide);
+    placeLensSide();
     $("rec").hidden = false;
     document.body.style.overflow = "hidden";
     $("promptBox").appendChild(canvas);
@@ -625,7 +657,9 @@
       alert("Không mở được camera (" + e.name + "). Vào Cài đặt > Safari > Camera và Micro, chọn Cho phép.");
       closeRec();
     }
-  };
+  }
+  $("btnRecMode").onclick = function () { openRec(false); };
+  $("btnRecWide").onclick = function () { openRec(true); };
 
   function closeRec() {
     if (recording) return;
@@ -642,7 +676,10 @@
   }
   $("rClose").onclick = closeRec;
   // Thanh công cụ Safari ẩn/hiện làm đổi chiều cao màn hình.
-  window.addEventListener("resize", function () { if (recMode) layout(); });
+  window.addEventListener("resize", relayout);
+  // Lật máy 180° không đổi kích thước nên phải nghe riêng; iOS cũng có lúc báo trước khi xếp xong màn hình.
+  window.addEventListener("orientationchange", function () { relayout(); setTimeout(relayout, 400); });
+  if (window.ResizeObserver) new ResizeObserver(function () { if (recMode) layout(); }).observe($("promptBox"));
 
   $("rFlip").onclick = async function () {
     facing = facing === "user" ? "environment" : "user";
@@ -678,10 +715,11 @@
     if (!vw || !vh) { alert("Camera chưa sẵn sàng, bạn bấm lại."); setState("paused"); armed = false; updateRecUi(); return; }
     var portraitScreen = window.innerHeight > window.innerWidth;
     var autoRot = (portraitScreen && vw > vh) ? 90 : 0;
-    recRot = (autoRot + settings.rotFix) % 360;
-    // File luôn dọc 9:16.
-    recCanvas.height = settings.quality === "720" ? 1280 : 1920;
-    recCanvas.width = Math.round(recCanvas.height * 9 / 16);
+    recRot = (autoRot + settings[recWide ? "rotFixWide" : "rotFix"]) % 360;
+    // Khung file theo chế độ đã chọn: dọc 9:16 hoặc ngang 16:9.
+    var shortSide = settings.quality === "720" ? 720 : 1080, longSide = Math.round(shortSide * 16 / 9);
+    recCanvas.width = recWide ? longSide : shortSide;
+    recCanvas.height = recWide ? shortSide : longSide;
     recDiag = "camera " + vw + "x" + vh + " · xoay " + recRot + "° · màn hình " + (portraitScreen ? "dọc" : "ngang") +
               " · " + (manualFramesSupported() ? "khung theo camera" : "khung 30fps");
     // Thử chế độ đẩy khung thủ công; máy không hỗ trợ thì để trình duyệt tự lấy 30 khung/giây.
@@ -783,6 +821,7 @@
     $("rInfo").textContent = msg;
     $("rInfo").style.whiteSpace = "pre-line";
     $("rSave").textContent = "Lưu vào Ảnh"; $("rSave").disabled = !recBlob;
+    $("rRotate").textContent = "Video bị xoay? Bấm để sửa cho lần quay sau";
     $("review").hidden = false;
   }
 
@@ -831,12 +870,16 @@
   };
 
   $("rRotate").onclick = function () {
-    settings.rotFix = (settings.rotFix + 90) % 360;
+    var key = recWide ? "rotFixWide" : "rotFix";
+    settings[key] = (settings[key] + 90) % 360;
     persist();
-    $("rRotate").textContent = "Đã chỉnh xoay thêm " + settings.rotFix + "°. Quay lại 1 clip ngắn để kiểm tra.";
+    $("rRotate").textContent = "Đã chỉnh xoay thêm " + settings[key] + "°. Quay lại 1 clip ngắn để kiểm tra.";
   };
 
   window.addEventListener("beforeunload", function (e) { if (recording) { e.preventDefault(); e.returnValue = ""; } });
+
+  // iPhone tắt cửa sổ nổi khi mở app Camera, nên ẩn phần này để khỏi làm theo nhầm.
+  if (/iPhone|iPod/.test(navigator.userAgent)) { $("pipSec").hidden = true; $("aspectRow").hidden = true; $("guideRow").hidden = true; }
 
   renderList();
 })();
