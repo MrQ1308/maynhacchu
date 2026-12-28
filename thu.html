@@ -79,9 +79,16 @@
   #rv { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; margin: 0; }
   #review .row button { flex: 1 1 0; }
   #rInfo { font-size: 13px; color: #bbb; margin: 0; }
-  #rotateHint { position: absolute; inset: 0; z-index: 1; margin: 0; padding: 20px; display: flex; align-items: center;
-                justify-content: center; text-align: center; background: #000; color: #ffcc00; font-size: 18px; }
-  #rotateHint[hidden] { display: none; }
+  /* Quay ngang mà iPhone không xoay trang (khóa xoay): giữ bố cục dọc, app tự xoay chữ và nhãn nút.
+     Nửa trên màn hình dọc chính là nửa phía camera trước khi cầm ngang. */
+  #rec.turned { --turn: rotate(90deg); }
+  #rec.turned.turnedBack { --turn: rotate(-90deg); }
+  .turned .side-col > #rFaster, .turned .side-col > #rSlower, .turned .side-col > #rRewind, .turned .side-col > #rFlip,
+  .turned .side-col > #rTurn, .turned .side-col > #rClose, .turned .side-col > #rWpm, .turned .side-col > #rTime {
+    transform: var(--turn); flex: 0 0 auto; }
+  .turned .side-col button:not(#shutter), .turned #rWpm { width: 60px; height: 60px; min-height: 0; padding: 2px; font-size: 13px; line-height: 1.2; }
+  .turned #rWpm { display: flex; align-items: center; justify-content: center; }
+  .side-col button[hidden] { display: none; }
 
   @media (orientation: landscape) {
     /* Quay ngang: chữ một bên (phía camera trước), hình xem trước và nút một bên. */
@@ -131,7 +138,7 @@
   <h2>Quay</h2>
   <button id="btnRecMode" class="big rec" style="margin-top:0">Quay dọc 9:16</button>
   <button id="btnRecWide" class="big rec">Quay ngang 16:9</button>
-  <p class="muted">Màn hình chia đôi. Quay dọc: chữ ở trên, camera trước ở dưới. Quay ngang: tắt khóa xoay màn hình rồi xoay ngang máy, chữ nằm về phía camera trước. Quay xong bấm "Lưu vào Ảnh".</p>
+  <p class="muted">Màn hình chia đôi. Quay dọc: chữ ở trên, camera trước ở dưới. Quay ngang: cầm ngang máy, camera trước ở bên trái, chữ chạy sát phía camera. Nếu chữ bị ngược thì bấm "Đảo chiều". Quay xong bấm "Lưu vào Ảnh".</p>
 </section>
 
 <section id="pipSec">
@@ -191,7 +198,7 @@
 </footer>
 
 <div id="rec" class="overlay" hidden>
-  <div id="promptBox"><p id="rotateHint" hidden>Xoay ngang máy để quay.<br>Nếu màn hình không xoay theo, tắt khóa xoay trong Trung tâm điều khiển.</p></div>
+  <div id="promptBox"></div>
   <div id="camArea">
     <div class="side-col">
       <button id="rFaster">Nhanh</button>
@@ -205,6 +212,7 @@
       <div id="rTime">00:00</div>
       <div id="meter" aria-label="Mức tiếng micro"><div id="meterBar"></div></div>
       <button id="shutter" aria-label="Quay / Dừng"></button>
+      <button id="rTurn" hidden>Đảo chiều</button>
       <button id="rClose">Đóng</button>
     </div>
   </div>
@@ -237,7 +245,7 @@
     "Tốc độ tính theo số từ mỗi phút. Nói chậm thì kéo xuống, nói nhanh thì kéo lên.";
   var scripts = load("mnc.scripts", null);
   if (!scripts || !scripts.length) scripts = [{ id: Date.now(), title: "Kịch bản mẫu", text: SAMPLE }];
-  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, rotFixWide: 0, quality: "1080", micGain: 2,
+  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, rotFixWide: 0, turnBack: false, quality: "1080", micGain: 2,
                                  current: scripts[0].id, v: 2 },
                                load("mnc.settings", {}));
   // Bản cũ mặc định 140 từ/phút là quá chậm với tiếng Việt (mỗi tiếng tính là 1 từ).
@@ -260,7 +268,20 @@
   var recWide = false; // quay ngang 16:9
   function paneH() {
     var box = $("promptBox");
-    return box.clientWidth && box.clientHeight ? Math.round(1280 * box.clientHeight / box.clientWidth) : 720;
+    if (!box.clientWidth || !box.clientHeight) return 720;
+    // Chữ bị xoay 90° thì chiều dài của chữ chạy theo chiều cao khung.
+    return Math.round(1280 * (selfTurn() ? box.clientWidth / box.clientHeight : box.clientHeight / box.clientWidth));
+  }
+  function wideScreen() { return window.matchMedia("(orientation: landscape)").matches; }
+  function selfTurn() { return recMode && recWide && !wideScreen(); }
+  // Camera trước nằm bên phải người quay? Trang tự xoay thì hỏi máy, không thì theo nút "Đảo chiều".
+  function cameraOnRight() { return selfTurn() ? settings.turnBack : $("rec").classList.contains("camRight"); }
+  function placeCanvas() {
+    var box = $("promptBox"), st = canvas.style;
+    if (!selfTurn()) { st.cssText = ""; return; }
+    st.left = "50%"; st.top = "50%";
+    st.width = box.clientHeight + "px"; st.height = box.clientWidth + "px";
+    st.transform = "translate(-50%, -50%) rotate(" + (settings.turnBack ? -90 : 90) + "deg)";
   }
   function setCanvasSize() {
     if (recMode) { canvas.width = 1280; canvas.height = paneH(); return; }
@@ -274,7 +295,8 @@
   function layout() {
     var ratio = totalH ? offset / totalH : 0;
     // Chỉ đổi kích thước canvas khi đổi khung: đổi liên tục lúc gõ/dán làm Safari iOS treo luồng video.
-    var sizeKey = recMode ? "rec" + paneH() : settings.aspect;
+    var sizeKey = recMode ? "rec" + paneH() + (selfTurn() ? "xoay" : "") : settings.aspect;
+    placeCanvas();
     if (sizedFor !== sizeKey) { setCanvasSize(); sizedFor = sizeKey; }
     var fs = settings.font * (canvas.width / 1280);
     if (!recMode && settings.aspect === "3:4") fs = settings.font * 0.9; // khung dọc hẹp
@@ -620,12 +642,11 @@
     $("rTime").classList.toggle("on", recording);
     $("rFlip").disabled = recording || armed;
     $("rClose").disabled = recording;
-    // Chọn quay ngang mà máy còn dựng dọc thì chưa cho bấm quay.
-    var needTurn = recWide && !wideScreen() && !recording && !armed;
-    $("shutter").disabled = needTurn;
-    $("rotateHint").hidden = !needTurn;
+    $("rec").classList.toggle("turned", selfTurn());
+    $("rec").classList.toggle("turnedBack", settings.turnBack);
+    $("rTurn").hidden = !selfTurn();
+    $("rTurn").disabled = recording || armed;
   }
-  function wideScreen() { return window.matchMedia("(orientation: landscape)").matches; }
   // Xoay ngang thì camera trước nằm bên trái hoặc bên phải: đặt chữ về đúng phía đó.
   function placeLensSide() {
     var a = typeof window.orientation === "number" ? window.orientation
@@ -681,6 +702,11 @@
   window.addEventListener("orientationchange", function () { relayout(); setTimeout(relayout, 400); });
   if (window.ResizeObserver) new ResizeObserver(function () { if (recMode) layout(); }).observe($("promptBox"));
 
+  $("rTurn").onclick = function () {
+    settings.turnBack = !settings.turnBack; persist();
+    layout(); updateRecUi();
+  };
+
   $("rFlip").onclick = async function () {
     facing = facing === "user" ? "environment" : "user";
     try { await openCam(); } catch (e) { alert("Không đổi được camera: " + e.message); }
@@ -692,10 +718,17 @@
   function manualFramesSupported() {
     return hasRVFC && window.CanvasCaptureMediaStreamTrack && "requestFrame" in CanvasCaptureMediaStreamTrack.prototype;
   }
+  // Khung camera dựng dọc trong khi quay ngang thì xoay cho đứng. Camera trước và sau xoay ngược nhau.
+  function wideRot(vw, vh) {
+    var r = 0;
+    if (vh > vw) r = (facing === "user" ? 90 : 270) + (cameraOnRight() ? 180 : 0);
+    return (r + settings.rotFixWide) % 360;
+  }
   function drawFrame() {
     if (!drawing) return;
     var vw = cam.videoWidth, vh = cam.videoHeight;
     if (vw && vh) {
+      if (recWide) recRot = wideRot(vw, vh);
       // Xoay (nếu cần) rồi phủ kín khung 9:16, cắt bớt mép thừa.
       var sw = (recRot === 90 || recRot === 270) ? vh : vw;
       var sh = (recRot === 90 || recRot === 270) ? vw : vh;
@@ -715,12 +748,13 @@
     if (!vw || !vh) { alert("Camera chưa sẵn sàng, bạn bấm lại."); setState("paused"); armed = false; updateRecUi(); return; }
     var portraitScreen = window.innerHeight > window.innerWidth;
     var autoRot = (portraitScreen && vw > vh) ? 90 : 0;
-    recRot = (autoRot + settings[recWide ? "rotFixWide" : "rotFix"]) % 360;
+    recRot = recWide ? wideRot(vw, vh) : (autoRot + settings.rotFix) % 360;
     // Khung file theo chế độ đã chọn: dọc 9:16 hoặc ngang 16:9.
     var shortSide = settings.quality === "720" ? 720 : 1080, longSide = Math.round(shortSide * 16 / 9);
     recCanvas.width = recWide ? longSide : shortSide;
     recCanvas.height = recWide ? shortSide : longSide;
     recDiag = "camera " + vw + "x" + vh + " · xoay " + recRot + "° · màn hình " + (portraitScreen ? "dọc" : "ngang") +
+              (recWide ? " · camera " + (facing === "user" ? "trước" : "sau") + " · bên " + (cameraOnRight() ? "phải" : "trái") : "") +
               " · " + (manualFramesSupported() ? "khung theo camera" : "khung 30fps");
     // Thử chế độ đẩy khung thủ công; máy không hỗ trợ thì để trình duyệt tự lấy 30 khung/giây.
     var probe = recCanvas.captureStream(0).getVideoTracks()[0];
@@ -871,7 +905,7 @@
 
   $("rRotate").onclick = function () {
     var key = recWide ? "rotFixWide" : "rotFix";
-    settings[key] = (settings[key] + 90) % 360;
+    settings[key] = (settings[key] + (recWide ? 180 : 90)) % 360;
     persist();
     $("rRotate").textContent = "Đã chỉnh xoay thêm " + settings[key] + "°. Quay lại 1 clip ngắn để kiểm tra.";
   };
