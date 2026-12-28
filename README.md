@@ -1,6 +1,6 @@
 # Máy nhắc chữ
 
-Ứng dụng nhắc chữ miễn phí, mở bằng trình duyệt trên điện thoại. Chữ chạy ở trên, camera trước quay ở dưới, file lưu ra khung dọc 9:16 để đăng Reels, TikTok, Shorts.
+Ứng dụng nhắc chữ miễn phí, mở bằng trình duyệt trên điện thoại. Màn hình quay chia đôi: chữ chạy ở nửa trên, camera trước ở nửa dưới, file lưu ra khung dọc 9:16 để đăng Reels, TikTok, Shorts.
 
 **Mở app:** https://mrq1308.github.io/maynhacchu/
 
@@ -13,6 +13,7 @@
 5. Bấm nút đỏ lần nữa để dừng, xem lại, bấm **"Lưu vào Ảnh"**.
 
 Trong lúc quay:
+- Bạn ngừng nói thì chữ dừng, nói tiếp thì chữ chạy. Tắt được trong Cài đặt.
 - **Chậm / Nhanh**: chỉnh tốc độ chữ, mỗi lần 10 từ/phút.
 - **Lùi 5s**: khi nói vấp.
 - Chạm vào vùng chữ để tạm dừng chữ (video vẫn quay).
@@ -23,7 +24,7 @@ Nên thêm app vào màn hình chính (Safari: Chia sẻ → Thêm vào MH chín
 
 - **Tốc độ đọc**: tính theo số tiếng mỗi phút. Nói chuyện bình thường khoảng 180 đến 220.
 - **Chất lượng quay**: 1080p nét hơn; 720p mượt hơn trên máy yếu.
-- **Khung chữ (dùng với Camera gốc)**: thả chữ thành cửa sổ nổi rồi quay bằng app Camera của máy, giữ được chống rung và HDR.
+- **Khung chữ (dùng với Camera gốc)**: thả chữ thành cửa sổ nổi rồi quay bằng app Camera của máy, giữ được chống rung và HDR. Trên iPhone đã thử, mở app Camera thì cửa sổ nổi tự tắt, nên dùng "Quay trong app".
 
 ## Quyền riêng tư
 
