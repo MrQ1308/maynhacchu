@@ -13,7 +13,6 @@
 5. Bấm nút đỏ lần nữa để dừng, xem lại, bấm **"Lưu vào Ảnh"**.
 
 Trong lúc quay:
-- Bạn ngừng nói thì chữ dừng, nói tiếp thì chữ chạy. Tắt được trong Cài đặt.
 - **Chậm / Nhanh**: chỉnh tốc độ chữ, mỗi lần 10 từ/phút.
 - **Lùi 5s**: khi nói vấp.
 - Chạm vào vùng chữ để tạm dừng chữ (video vẫn quay).
