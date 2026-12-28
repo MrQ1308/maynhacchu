@@ -137,6 +137,7 @@
     <option value="1:1">Vuông</option>
     <option value="3:4">Dọc 3:4</option>
   </select>
+  <label class="set" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="gate" style="width:22px;height:22px;margin:0">Chữ dừng khi bạn im lặng (khi quay trong app)</label>
   <label class="set">Chất lượng quay trong app</label>
   <select id="quality">
     <option value="1080">1080p (nét hơn)</option>
@@ -203,7 +204,7 @@
     "Tốc độ tính theo số từ mỗi phút. Nói chậm thì kéo xuống, nói nhanh thì kéo lên.";
   var scripts = load("mnc.scripts", null);
   if (!scripts || !scripts.length) scripts = [{ id: Date.now(), title: "Kịch bản mẫu", text: SAMPLE }];
-  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, quality: "1080", micGain: 2,
+  var settings = Object.assign({ wpm: 190, font: 72, cd: 3, aspect: "16:9", guide: 30, rotFix: 0, quality: "1080", micGain: 2, voiceGate: true,
                                  current: scripts[0].id, v: 2 },
                                load("mnc.settings", {}));
   // Bản cũ mặc định 140 từ/phút là quá chậm với tiếng Việt (mỗi tiếng tính là 1 từ).
@@ -314,7 +315,7 @@
     ctx.fillStyle = "rgba(255,255,255,.55)";
     var info = state === "paused" ? "TẠM DỪNG · còn " + fmtTime(remain)
              : state === "idle" ? "Sẵn sàng · " + fmtTime(remain) + " · " + settings.wpm + " từ/phút"
-             : state === "done" ? "HẾT" : "còn " + fmtTime(remain);
+             : state === "done" ? "HẾT" : waiting && state === "running" ? "CHỜ BẠN NÓI · còn " + fmtTime(remain) : "còn " + fmtTime(remain);
     ctx.fillText(info, padX, H - 18);
 
     if (state === "countdown") {
@@ -339,10 +340,28 @@
       cdLeft -= dt;
       if (cdLeft <= 0) setState("running");
     } else if (state === "running") {
-      offset += pxPerSec * dt;
+      if (!waitingVoice(t, dt)) offset += pxPerSec * dt;
       if (offset >= totalH) { offset = totalH; setState("done"); }
     }
     draw();
+  }
+
+  // ---------- Chữ dừng khi im lặng ----------
+  // Đo tiếng micro trước khi tăng âm lượng. Không đo được thì chữ chạy bình thường như cũ.
+  var gateAn = null, gateBuf = null, noiseFloor = 0.005, lastVoice = 0, heardSignal = false, waiting = false;
+  function waitingVoice(t, dt) {
+    waiting = false;
+    if (!recMode || !settings.voiceGate || !gateAn || !actx || actx.state !== "running") return false;
+    gateAn.getFloatTimeDomainData(gateBuf);
+    var sum = 0;
+    for (var i = 0; i < gateBuf.length; i++) sum += gateBuf[i] * gateBuf[i];
+    var rms = Math.sqrt(sum / gateBuf.length);
+    if (rms > 0.0005) heardSignal = true;
+    // Mức ồn nền: hạ ngay khi yên, nâng từ từ khi có tiếng đều (quạt, điều hòa).
+    noiseFloor = rms < noiseFloor ? rms : noiseFloor + (rms - noiseFloor) * Math.min(1, dt / 8);
+    if (rms > Math.max(noiseFloor * 2.5, 0.012)) lastVoice = t;
+    waiting = heardSignal && t - lastVoice > 800; // ngắt hơi ngắn thì chữ vẫn chạy
+    return waiting;
   }
 
   var onStateChange = null;
@@ -485,6 +504,8 @@
   bindRange("font", "font", function (v) { return v; }, true);
   bindRange("cd", "cd", function (v) { return v ? v + " giây" : "tắt"; }, false);
   bindRange("guide", "guide", function (v) { return v + "% từ trên xuống"; }, false);
+  $("gate").checked = settings.voiceGate;
+  $("gate").onchange = function () { settings.voiceGate = this.checked; persist(); };
   $("quality").value = settings.quality;
   $("quality").onchange = function () { settings.quality = this.value; persist(); };
   $("mic").value = settings.micGain;
@@ -551,6 +572,9 @@
         mono.connect(micGain); micGain.connect(comp);
         comp.connect(merger, 0, 0); comp.connect(merger, 0, 1);
         merger.connect(audioDest);
+        gateAn = actx.createAnalyser(); gateAn.fftSize = 2048;
+        gateBuf = new Float32Array(gateAn.fftSize);
+        mono.connect(gateAn);
         comp.connect(analyser);
         actx._mono = mono;
       }
@@ -559,7 +583,7 @@
       micSrc = actx.createMediaStreamSource(new MediaStream(camStream.getAudioTracks()));
       micSrc.connect(actx._mono);
       if (actx.state === "suspended") actx.resume();
-    } catch (e) { audioDest = null; analyser = null; }
+    } catch (e) { audioDest = null; analyser = null; gateAn = null; }
   }
   function recAudioTracks() {
     if (audioDest && actx && actx.state !== "closed") return audioDest.stream.getAudioTracks();
